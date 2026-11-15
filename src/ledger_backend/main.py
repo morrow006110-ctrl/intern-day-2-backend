@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import auth
+from . import auth, records
 from .config import CORS_ORIGINS
 from .db import init_schema
 
@@ -33,6 +33,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(records.router)
 
 
 @app.get("/health", tags=["health"], summary="健康检查（免登录）")
