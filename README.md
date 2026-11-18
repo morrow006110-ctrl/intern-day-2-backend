@@ -30,10 +30,66 @@ GET /auth/me 显示当前用户 → 使用记账功能 → POST /auth/logout 退
 | POST | /records | 是 | {"kind","amount","category","date","note"} | 201 单条记录 |
 | DELETE | /records/{id} | 是 | — | 204；非本人或不存在 → 404 |
 | GET | /records/summary?month=YYYY-MM | 是 | — | 200 {"month","income","expense","balance"} |
+| POST | /agent | 是 | AG-UI 运行请求（messages 等） | 200 `text/event-stream`，AG-UI 事件流 |
 
 记录字段：id、kind(income|expense)、amount(>0、两位小数)、category(非空≤20字)、
 date(YYYY-MM-DD)、note(可空≤100字)、created_at。字段缺失或格式错误返回 422。
 所有 /records 查询强制带 user_id；删他人记录返回 404 而非 403，避免泄露存在性。
+
+`POST /agent` 是 Agent 对话接口，鉴权与 `/auth/me` 完全一致：请求头带
+`Authorization: Bearer <token>`，未携带、伪造、过期或已退出的凭证一律 `401`，
+且不会建立事件流。回复以 AG-UI 事件流（`text/event-stream`）返回，不是一次性 JSON。
+
+## Agent（Microsoft Agent Framework）
+
+Agent 定义在 `src/ledger_backend/agent.py`，接口挂载在 `src/ledger_backend/agent_api.py`。
+
+- **名称**：`ledger_assistant`
+- **用途**：回答当前登录用户自己的收支问题（某月汇总、某月明细）
+- **指令**：先取数再作答、禁止编造金额、只读不写、不透露内部信息（完整文本见 `AGENT_INSTRUCTIONS`）
+- **能力范围**：两个只读工具
+  | 工具 | 作用 | 数据来源 |
+  | --- | --- | --- |
+  | `query_month_summary(month)` | 某月收入/支出/结余与笔数 | `records` 表，按 `user_id` 过滤 |
+  | `list_month_records(month, limit)` | 某月明细，按日期倒序 | 同上 |
+
+  两个工具都只读，没有写操作、没有命令执行、不接触任何外部系统。
+
+**用户身份不由模型决定**：工具不接受 `user_id` 参数。当前用户由鉴权后的
+`authorization_scope_resolver` 写入 ContextVar，工具直接读该值；模型既看不到也改不了，
+未取到身份时工具直接报错而不会退化成查询全部用户。
+
+**模型调用在后端发起**：服务地址、模型名称、密钥只从运行环境读取（见下节），
+不写入代码、不写入镜像构建参数、不进入前端环境变量。
+
+### 模型配置
+
+`/agent` 依赖一个 OpenAI 兼容的对话模型，三项配置缺任意一项时接口仍可访问
+（鉴权、路由、事件流都正常），但调用模型会返回 `RUN_ERROR` 事件。
+
+| 变量 | 说明 |
+| --- | --- |
+| `AGENT_MODEL_BASE_URL` | OpenAI 兼容服务地址；留空走官方默认地址 |
+| `AGENT_MODEL_NAME` | 模型名称，如 `deepseek-chat`、`qwen-plus` |
+| `AGENT_MODEL_API_KEY` | 模型密钥，只放本机 `.env`，不提交、不进镜像、不进前端 |
+
+### 手动验证事件流
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d "{\"username\":\"demo\",\"password\":\"$DEMO_PASSWORD\"}" | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
+
+# 未登录：401，不建立事件流
+curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8000/agent \
+  -H "Content-Type: application/json" -d '{"threadId":"t","runId":"r","messages":[]}'
+
+# 已登录：SSE 事件流，逐条打印 data: 行
+curl -N -X POST http://localhost:8000/agent \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"threadId":"t-1","runId":"r-1","messages":[{"id":"m1","role":"user","content":"这个月我花了多少钱？"}],"state":{},"tools":[],"context":[],"forwardedProps":{}}'
+```
 
 ## 数据与持久化
 SQLite 文件 data/app.db，三表：users（bcrypt 密码哈希）、sessions、records（user_id 外键）。
