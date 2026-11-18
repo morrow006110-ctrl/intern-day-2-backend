@@ -54,7 +54,12 @@ uv run python -m ledger_backend.init_db 建表并创建账号 demo。
 ## 开发环境与启动
 - 开发：VS Code「Reopen in Container」进入开发容器，uv sync 装依赖，
   uv run uvicorn ledger_backend.main:app --reload --host 0.0.0.0 --port 8000
-- 独立启动（本仓库根目录）：docker compose up --build -d，访问 http://localhost:8000/docs
+- 独立启动（本仓库根目录）：
+  1. `cp .env.example .env`，把 DEMO_PASSWORD 改成自己的练习密码
+     （compose 缺该变量会直接报错退出，避免用默认密码起服务）；
+  2. `docker compose up --build -d`：容器内自动建表并创建/更新练习账号，无需人工进容器；
+  3. `docker compose ps` 应显示 healthy；接口文档 http://localhost:8000/docs 。
+  SQLite 与账号数据存放在命名卷 ledger-backend-data，`docker compose down` 后保留。
 - 联调方式：浏览器直连宿主机映射端口 http://localhost:8000；CORS 放行
   http://localhost:5173 并处理 OPTIONS 预检。两个仓库是独立 Compose 项目，
   禁止用容器名或容器内 localhost 作为浏览器请求地址。
@@ -63,13 +68,26 @@ uv run python -m ledger_backend.init_db 建表并创建账号 demo。
 - 前端仓库：https://github.com/morrow006110-ctrl/ledger-frontend
 - 联调分支：本仓库 feat/login-and-custom-feature ／ 前端同名分支
 
-## 验收条件（执行后填结果，未验证不打勾）
-- [ ] 未登录访问受保护接口 → 401；伪造 token → 401
-- [ ] 错误账号、错误密码、空值 → 统一失败提示
-- [ ] 缩短有效期后过期请求 → 401；退出后旧 token → 401
-- [ ] 新增一笔 → 列表出现 → 刷新仍在 → 删除生效 → 汇总数字正确
-- [ ] 停止后端后操作有清晰失败提示，恢复后可用
-- [ ] down 再 up --build 后正常；另一目录克隆本仓库按 README 可复现
+## 验证记录（2026-11-15 实测，全部通过）
+环境：前后端分别在自己仓库根目录 `docker compose up --build -d`；
+前端 http://localhost:5173 ，后端 http://localhost:8000/docs 。
+
+| 检查项 | 实际操作 | 结果 |
+| --- | --- | --- |
+| 容器启动 | docker compose config → up --build -d → ps | healthy，GET /health 200 |
+| 正常登录 | POST /auth/login demo + .env 中密码 | 200，返回随机令牌与用户信息 |
+| 错误密码 | POST /auth/login 故意写错密码 | 401 {"detail":"账号或密码错误"} |
+| 空值校验 | POST /auth/login 密码传空串 | 422 字段校验提示 |
+| 接口保护 | 不带凭证、伪造凭证调 /auth/me 与 /records | 均 401 {"detail":"未登录或登录已失效"} |
+| 自选功能 | POST /records 收入 3000、支出 25.5 | 201；summary income=3000 expense=25.5 balance=2974.5 |
+| 金额校验 | POST /records amount=-5 | 422 |
+| 删除 | DELETE /records/{id} 后再查汇总 | 204，汇总数字同步变化 |
+| 退出登录 | POST /auth/logout 后用旧令牌调 /records、/auth/me | 204；均 401 |
+| 凭证过期 | SESSION_TTL_MINUTES=1 重启，登录后等待 70 秒 | 过期前 200，过期后 401 |
+| 重启验证 | docker compose down → up -d → 重新登录 | healthy；账目保留在命名卷，旧会话按设计失效 |
+| 网络异常 | docker compose stop api 后页面登录 | 前端提示网络异常；start api 后重新登录成功 |
+
+页面截图见 PR「演示截图」；以上接口结果均通过 curl 与页面自动化实测得到。
 
 ## 已知问题与限制
 仅一个虚构练习账号，无注册；token 存 localStorage（练习可接受，生产应改

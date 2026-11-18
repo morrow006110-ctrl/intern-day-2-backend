@@ -1,0 +1,26 @@
+# 版本控制与协作配置
+.git
+.gitattributes
+.gitignore
+.github
+.devcontainer
+
+# 本机编辑器与系统文件
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# 本机 Python 环境与缓存（容器内由 uv sync 重新生成）
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+
+# 本机练习数据与环境变量（容器数据在命名卷里，密码由 compose 注入）
+data
+.env
+.env.local
+
+*.log
