@@ -135,8 +135,17 @@ uv run python -m ledger_backend.init_db 建表并创建账号 demo。
   禁止用容器名或容器内 localhost 作为浏览器请求地址。
 
 ## 配套仓库与联调版本
-- 前端仓库：https://github.com/morrow006110-ctrl/ledger-frontend
-- 联调分支：本仓库 feat/login-and-custom-feature ／ 前端同名分支
+- 前端仓库：https://github.com/morrow006110-ctrl/intern-day-2-frontend
+- 联调分支：本仓库 feat/agent-chat ／ 前端同名分支
+
+**Runtime 的位置与访问方向**：CopilotKit Runtime 不在本仓库，它是前端仓库里的独立 Node 进程
+（`server/runtime.mjs`，宿主 3001）。链路为浏览器 → 前端 5173 → Runtime 3001 → 本服务
+`POST /agent` → 模型服务。
+
+两个仓库是两个独立的 Compose 项目，服务名不互通：Runtime 用
+`http://host.docker.internal:8000` 访问本服务（走宿主机映射端口），本服务不知道
+Runtime 的存在，只对 AG-UI 请求负责。浏览器则直接访问 `http://localhost:8000`，
+不使用容器名。
 
 ## 验证记录（2026-11-15 实测，全部通过）
 环境：前后端分别在自己仓库根目录 `docker compose up --build -d`；
