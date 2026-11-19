@@ -91,6 +91,20 @@ curl -N -X POST http://localhost:8000/agent \
   -d '{"threadId":"t-1","runId":"r-1","messages":[{"id":"m1","role":"user","content":"这个月我花了多少钱？"}],"state":{},"tools":[],"context":[],"forwardedProps":{}}'
 ```
 
+### 实测记录（2026-11-19，OpenAI 兼容模型）
+
+配置好三项 `AGENT_MODEL_*` 后重跑上面第二条命令，事件流依次为：
+
+| 事件 | 实测内容 |
+| --- | --- |
+| `RUN_STARTED` | `threadId` / `runId` 原样回显 |
+| `TOOL_CALL_START` | `query_month_summary` |
+| `TOOL_CALL_ARGS` | 逐字拼出 `{"month": "2026-11"}` |
+| `TOOL_CALL_RESULT` | `2026-11 汇总：收入 3000.00，支出 25.50，结余 2974.50，共 2 笔` |
+| `TEXT_MESSAGE_CONTENT` | 模型依据工具返回值逐字输出回复 |
+
+即「模型 → 工具 → SQLite → 模型」闭环可用，金额来自数据库，不是写死的文案。
+
 ## 数据与持久化
 SQLite 文件 data/app.db，三表：users（bcrypt 密码哈希）、sessions、records（user_id 外键）。
 Compose 用 volume 挂载持久化：容器重建后用户、账目、会话保留；删除 data/app.db
