@@ -11,7 +11,10 @@ authorization_scope_resolver，一个函数同时完成三件事：校验凭证�
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+import json
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from agent_framework_ag_ui import add_agent_framework_fastapi_endpoint
 
@@ -21,6 +24,59 @@ from .deps import CurrentUser
 AGENT_PATH = "/agent"
 
 AGENT_SCOPE_PREFIX = "ledger:user:"
+
+EMPTY_MESSAGES_DETAIL = "messages 中至少需要一条 role 为 user 且内容非空的消息"
+
+
+def _has_user_message(raw: bytes) -> bool:
+    """请求体里是否存在一条内容非空的用户消息。
+
+    解析失败时返回 True，交给适配层按它自己的规则报错，不在这一层抢答。
+    """
+    try:
+        payload = json.loads(raw or b"{}")
+    except (UnicodeDecodeError, ValueError):
+        return True
+    if not isinstance(payload, dict):
+        return True
+
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        return False
+
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        if str(message.get("role") or "") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, str) and content.strip():
+            return True
+        if isinstance(content, list) and content:
+            return True
+    return False
+
+
+async def reject_empty_agent_request(request: Request, call_next):
+    """空消息直接返回 400 JSON，不建立事件流。
+
+    适配层对空 messages 返回 200 且不带任何事件，客户端收不到内容也不知道已结束，
+    只能一直等。这里提前拦掉，给出可读的错误。
+
+    未带 Authorization 的请求不在此处理：仍交给鉴权返回 401，
+    未认证请求不该先看到参数校验细节。
+    """
+    if (
+        request.method == "POST"
+        and request.url.path == AGENT_PATH
+        and request.headers.get("authorization")
+    ):
+        body = await request.body()
+        if not _has_user_message(body):
+            return JSONResponse(
+                status_code=400, content={"detail": EMPTY_MESSAGES_DETAIL}
+            )
+    return await call_next(request)
 
 
 async def resolve_agent_scope(user: CurrentUser) -> str:
@@ -36,6 +92,7 @@ async def resolve_agent_scope(user: CurrentUser) -> str:
 
 def mount_agent(app: FastAPI) -> None:
     """注册 AG-UI 端点。回复以 SSE 事件流返回，不是一次性 JSON。"""
+    app.middleware("http")(reject_empty_agent_request)
     add_agent_framework_fastapi_endpoint(
         app,
         build_agent(),

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 from contextvars import ContextVar
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agent_framework import Agent, tool
 from agent_framework.openai import OpenAIChatCompletionClient
@@ -30,9 +32,18 @@ AGENT_INSTRUCTIONS = """你是记账本里的助手，服务对象是当前已�
 2. 工具返回什么就依据什么说；工具提示格式错误或没有数据时，如实告知，不要假设数据存在。
 3. 你只有查询能力，不能新增、修改或删除账目；用户提出这类要求时，说明自己只能查询。
 4. 不透露用户 ID、数据库路径、接口地址、密钥等内部信息。
-5. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），金额保留两位小数，日期写成 YYYY-MM-DD。"""
+5. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），金额保留两位小数，日期写成 YYYY-MM-DD。
+6. 用户说「今天」「本月」「这个月」「上个月」「最近」「今年」时，先调用 get_current_date 换算成具体月份（YYYY-MM）再查询，不要反问你指的是哪个月。
+7. 用户完全没提任何时间范围（例如「我花了多少」「帮我看看账」）时，不要自己假设成某个月去查：先说明可以查的具体月份，请他确认后再查询。两种情况区别在于用户说的是相对时间还是完全没给时间。"""
 
 _MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+# 时间基准固定为北京时间：容器默认 UTC，晚上八点后 UTC 还在前一天，
+# 「本月」会算成上个月。tzdata 缺失时退化成固定偏移，不依赖系统时区库。
+try:
+    _TZ = ZoneInfo("Asia/Shanghai")
+except ZoneInfoNotFoundError:  # pragma: no cover - 精简镜像可能不带 tzdata
+    _TZ = timezone(timedelta(hours=8))
 
 # 本次请求已验证的登录用户；由 agent_api.require_login 在请求上下文里写入
 _current_user_id: ContextVar[int | None] = ContextVar("agent_current_user_id", default=None)
@@ -49,6 +60,19 @@ def _current_user_or_fail() -> int:
         # 理论上不会走到这里（接口已有鉴权依赖）；一旦发生，宁可报错也不放宽范围
         raise RuntimeError("本次请求没有已验证的登录身份，拒绝访问用户数据")
     return user_id
+
+
+@tool
+def get_current_date() -> str:
+    """返回服务器当前的日期、月份与星期，用于把「今天」「这个月」「上个月」换算成具体月份（只读）。
+
+    不涉及任何用户数据，任何登录用户都可以调用。
+    """
+    now = datetime.now(_TZ)
+    last_month = (now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    return (
+        f"今天是 {now:%Y-%m-%d}，当前月份是 {now:%Y-%m}，上个月是 {last_month}。"
+    )
 
 
 @tool
@@ -144,5 +168,5 @@ def build_agent() -> Agent:
         name=AGENT_NAME,
         description=AGENT_DESCRIPTION,
         instructions=AGENT_INSTRUCTIONS,
-        tools=[query_month_summary, list_month_records],
+        tools=[get_current_date, query_month_summary, list_month_records],
     )
