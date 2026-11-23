@@ -1,0 +1,55 @@
+data: {"type":"RUN_STARTED","threadId":"test-A02","runId":"run-A02"}
+data: {"type":"TEXT_MESSAGE_START","messageId":"83ab3ecd-1377-40ab-b0fc-17fcb96d9a90","role":"assistant"}
+data: {"type":"TOOL_CALL_START","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","toolCallName":"query_month_summary","parentMessageId":"83ab3ecd-1377-40ab-b0fc-17fcb96d9a90"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"{\""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"month"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"\""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":": \""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"202"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"6"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"-"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"11"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"\""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","delta":"}"}
+data: {"type":"CUSTOM","name":"usage","value":{"input_token_count":835,"output_token_count":42,"total_token_count":877,"prompt/cached_tokens":640,"cache_read_input_token_count":640}}
+data: {"type":"TOOL_CALL_END","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527"}
+data: {"type":"TOOL_CALL_RESULT","messageId":"e22fad44-2130-459d-9b3b-e6dd7630fc0f","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527","content":"2026-11 汇总：收入 0.00，支出 40.00，结余 -40.00，共 1 笔（收入 0 笔，支出 1 笔）。","role":"tool"}
+data: {"type":"TEXT_MESSAGE_END","messageId":"83ab3ecd-1377-40ab-b0fc-17fcb96d9a90"}
+data: {"type":"TEXT_MESSAGE_START","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","role":"assistant"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"202"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"6"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"-"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"11"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"一共"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"记"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"了"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"1"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"笔"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"账"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"："}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"支出"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"40"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"."}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"00"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"，"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"收入"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"0"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"."}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"00"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"，"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"结"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"余"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":" -"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"40"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"."}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"00"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","delta":"。"}
+data: {"type":"CUSTOM","name":"usage","value":{"prompt/cached_tokens":1408,"input_token_count":1768,"cache_read_input_token_count":1408,"total_token_count":1843,"output_token_count":75}}
+data: {"type":"TEXT_MESSAGE_END","messageId":"ae3ebd90-2f18-4532-b714-18dda6ef3adb"}
+data: {"type":"MESSAGES_SNAPSHOT","messages":[{"id":"m1","role":"user","content":"2026-11 一共记了几笔账？"},{"id":"83ab3ecd-1377-40ab-b0fc-17fcb96d9a90","role":"assistant","toolCalls":[{"id":"call_00_lokCfPRoaOh1AFqmuHhq4527","type":"function","function":{"name":"query_month_summary","arguments":"{\"month\": \"2026-11\"}"}}]},{"id":"e22fad44-2130-459d-9b3b-e6dd7630fc0f","role":"tool","content":"2026-11 汇总：收入 0.00，支出 40.00，结余 -40.00，共 1 笔（收入 0 笔，支出 1 笔）。","toolCallId":"call_00_lokCfPRoaOh1AFqmuHhq4527"},{"id":"ae3ebd90-2f18-4532-b714-18dda6ef3adb","role":"assistant","content":"2026-11 一共记了 1 笔账：支出 40.00，收入 0.00，结余 -40.00。"}]}
+data: {"type":"RUN_FINISHED","threadId":"test-A02","runId":"run-A02"}
