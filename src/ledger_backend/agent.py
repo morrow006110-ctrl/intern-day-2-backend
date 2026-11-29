@@ -13,28 +13,34 @@ from __future__ import annotations
 
 import re
 from contextvars import ContextVar
+from datetime import date as Date
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agent_framework import Agent, tool
 from agent_framework.openai import OpenAIChatCompletionClient
 
+from . import activity_service as svc
 from .config import AGENT_MODEL_API_KEY, AGENT_MODEL_BASE_URL, AGENT_MODEL_NAME
 from .db import get_conn
 
-AGENT_NAME = "ledger_assistant"
-AGENT_DESCRIPTION = "记账助手的后端 Agent：查询当前登录用户的月度收支汇总与账目明细，只读。"
+AGENT_NAME = "sedentary_assistant"
+AGENT_DESCRIPTION = (
+    "久坐活动助手的后端 Agent：查询当前登录用户的活动设置、当天安排，"
+    "给出活动时间建议，并可查询记账本账目，全部只读。"
+)
 
-AGENT_INSTRUCTIONS = """你是记账本里的助手，服务对象是当前已登录的用户，只能回答与他本人账目有关的问题。
+AGENT_INSTRUCTIONS = """你是「久坐活动助手」里的助手，同一个页面里还保留着记账本功能。服务对象是当前已登录的用户。
 
 必须遵守：
-1. 凡是涉及金额、笔数、某个月收支的问题，都要先调用工具取数，再依据返回值作答；禁止凭空估算或编造数字。
+1. 凡是涉及活动时间、剩余安排、账目金额与笔数的问题，都要先调用工具取数，再依据返回值作答；禁止凭空估算或编造。
 2. 工具返回什么就依据什么说；工具提示格式错误或没有数据时，如实告知，不要假设数据存在。
-3. 你只有查询能力，不能新增、修改或删除账目；用户提出这类要求时，说明自己只能查询。
-4. 不透露用户 ID、数据库路径、接口地址、密钥等内部信息。
-5. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），金额保留两位小数，日期写成 YYYY-MM-DD。
-6. 用户说「今天」「本月」「这个月」「上个月」「最近」「今年」时，先调用 get_current_date 换算成具体月份（YYYY-MM）再查询，不要反问你指的是哪个月。
-7. 用户完全没提任何时间范围（例如「我花了多少」「帮我看看账」）时，不要自己假设成某个月去查：先说明可以查的具体月份，请他确认后再查询。两种情况区别在于用户说的是相对时间还是完全没给时间。"""
+3. 你只有查询能力：不能新增、修改、删除活动，也不能改账目。用户要求「帮我推迟」「帮我标记完成」「直接改到下午三点」时，明确说明这些必须由用户在页面上点按钮完成，你只能给建议。
+4. 给出活动时间建议时，说明这只是建议、需要用户确认后才会保存；建议必须落在用户的可活动时段内，并且避开免打扰时段。
+5. 不提供任何疾病诊断、治疗、用药或运动处方建议。用户问「这样久坐会不会得病」这类问题时，只说明你无法判断，建议咨询专业人士。
+6. 不透露用户 ID、数据库路径、接口地址、密钥等内部信息。
+7. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），金额保留两位小数，日期写成 YYYY-MM-DD，时间写成 HH:MM。
+8. 用户说「今天」「本周」「这个月」等相对时间时，先调用 get_current_date 换算成具体日期，不要反问今天是几号。"""
 
 _MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -152,6 +158,89 @@ def list_month_records(month: str, limit: int = 10) -> str:
     return "\n".join(lines)
 
 
+@tool
+def get_activity_settings() -> str:
+    """查询当前登录用户的工作时段、上下下午可活动时段、免打扰与每日次数设置（只读）。"""
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        settings = svc.get_settings(conn, user_id)
+
+    quiet = (
+        f"{settings['quiet_start']}-{settings['quiet_end']}"
+        if settings.get("quiet_start")
+        else "未设置"
+    )
+    return (
+        f"工作时段 {settings['work_start']}-{settings['work_end']}；"
+        f"上午可活动 {settings['morning_start']}-{settings['morning_end']}；"
+        f"下午可活动 {settings['afternoon_start']}-{settings['afternoon_end']}；"
+        f"免打扰 {quiet}；每天计划 {settings['daily_target']} 次；"
+        f"提醒{'已开启' if settings['remind_enabled'] else '已关闭'}。"
+    )
+
+
+@tool
+def list_day_activities(date: str = "") -> str:
+    """查询当前登录用户某一天的活动安排与状态（只读）。
+
+    Args:
+        date: 日期，格式 YYYY-MM-DD；留空表示今天
+    """
+    target = date.strip() or svc.today_str()
+    try:
+        Date.fromisoformat(target)
+    except ValueError:
+        return f"日期格式不正确：{date!r}，应为 YYYY-MM-DD，例如 2026-11-30。"
+
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        rows = svc.list_day(conn, user_id, target)
+
+    if not rows:
+        return f"{target} 还没有活动安排。"
+
+    labels = {
+        "planned": "待处理",
+        "completed": "已完成",
+        "postponed": "已推迟",
+        "skipped": "已跳过",
+    }
+    lines = [f"{target} 共 {len(rows)} 条安排："]
+    for row in rows:
+        extra = f"，由 {row['postponed_from']} 推迟而来" if row["postponed_from"] else ""
+        lines.append(
+            f"- {row['scheduled_at']} {row['title']}，状态：{labels[row['status']]}{extra}"
+        )
+    return "\n".join(lines)
+
+
+@tool
+def suggest_activity_times(count: int = 0) -> str:
+    """按当前用户的设置，算出今天可用的活动时间点建议（只读，不保存）。
+
+    Args:
+        count: 想要安排几次，1 到 8；留 0 表示沿用设置里的次数
+    """
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        settings = svc.get_settings(conn, user_id)
+        slots = svc.free_slots(settings)
+
+    if not slots:
+        return "按当前设置没有可用时段：可活动时段可能和免打扰重叠了，请先在页面上调整设置。"
+
+    target = count if 1 <= count <= 8 else int(settings["daily_target"])
+    points = svc.build_schedule(slots, target)
+    if not points:
+        return "可用时段太短，排不出活动，请把可活动时段放宽一些。"
+
+    times = "、".join(svc.to_hhmm(point) for point in points)
+    return (
+        f"建议今天在这几个时间点安排 {len(points)} 次活动：{times}。"
+        "这只是建议，需要你在页面上确认后才会保存，我无法直接修改你的安排。"
+    )
+
+
 def build_agent() -> Agent:
     """按运行环境配置构造 Agent。
 
@@ -168,5 +257,12 @@ def build_agent() -> Agent:
         name=AGENT_NAME,
         description=AGENT_DESCRIPTION,
         instructions=AGENT_INSTRUCTIONS,
-        tools=[get_current_date, query_month_summary, list_month_records],
+        tools=[
+            get_current_date,
+            get_activity_settings,
+            list_day_activities,
+            suggest_activity_times,
+            query_month_summary,
+            list_month_records,
+        ],
     )
