@@ -219,6 +219,9 @@ docker exec -e DEMO_PASSWORD=*** ledger-backend-api \
 | Agent 提问「今天还有哪些活动没做」 | 调用 `get_current_date` + `list_day_activities`，回答与实际状态一致，并说明自己不能直接修改 |
 | 周统计 | 计划 4、完成 1、推迟 0、跳过 1，与页面一致 |
 
+页面截图见前端仓库 `docs/screenshots/day-5/`（共 6 张：今日安排、推迟成功、推迟无空档、
+时段设置、本周统计、原记账页）。
+
 ## 验证记录（2026-11-15 实测，全部通过）
 环境：前后端分别在自己仓库根目录 `docker compose up --build -d`；
 前端 http://localhost:5173 ，后端 http://localhost:8000/docs 。
