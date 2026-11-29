@@ -42,6 +42,47 @@ CREATE TABLE IF NOT EXISTS records (
 );
 
 CREATE INDEX IF NOT EXISTS idx_records_user_date ON records(user_id, date DESC);
+
+-- 久坐活动助手：用户的工作时段与提醒偏好，一个用户一行
+CREATE TABLE IF NOT EXISTS activity_settings (
+    user_id              INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    work_start           TEXT    NOT NULL,
+    work_end             TEXT    NOT NULL,
+    morning_start        TEXT    NOT NULL,
+    morning_end          TEXT    NOT NULL,
+    afternoon_start      TEXT    NOT NULL,
+    afternoon_end        TEXT    NOT NULL,
+    quiet_start          TEXT,
+    quiet_end            TEXT,
+    daily_target         INTEGER NOT NULL CHECK (daily_target BETWEEN 1 AND 8),
+    remind_enabled       INTEGER NOT NULL CHECK (remind_enabled IN (0, 1)),
+    remind_in_work_hours INTEGER NOT NULL CHECK (remind_in_work_hours IN (0, 1)),
+    postpone_default     TEXT    NOT NULL CHECK (postpone_default IN ('next_slot', 'ask')),
+    updated_at           TEXT    NOT NULL
+);
+
+-- 每条活动安排：计划日期 + 计划时刻（HH:MM），状态只允许四种
+CREATE TABLE IF NOT EXISTS activity_plans (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan_date      TEXT    NOT NULL,
+    activity_type  TEXT    NOT NULL
+                   CHECK (activity_type IN ('walk', 'water', 'stretch', 'stand')),
+    title          TEXT    NOT NULL,
+    description    TEXT    NOT NULL,
+    scheduled_at   TEXT    NOT NULL,
+    status         TEXT    NOT NULL
+                   CHECK (status IN ('planned', 'completed', 'postponed', 'skipped')),
+    source         TEXT    NOT NULL CHECK (source IN ('auto', 'agent')),
+    postponed_from TEXT,
+    postpone_count INTEGER NOT NULL DEFAULT 0,
+    skip_reason    TEXT,
+    created_at     TEXT    NOT NULL,
+    updated_at     TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_plans_user_date
+    ON activity_plans(user_id, plan_date, scheduled_at);
 """
 
 
