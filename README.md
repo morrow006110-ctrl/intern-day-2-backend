@@ -48,6 +48,22 @@ GET /auth/me 显示当前用户 → 使用记账功能 → POST /auth/logout 退
 | POST | /activities/suggest | 是 | {"date"?,"count"?,"hint"?} | 200 建议列表，只计算不落库 |
 | POST | /activities/confirm | 是 | {"date","items":[…] } | 201 保存后的当天安排；违反规则 → 422/409 |
 
+### 助手对话记录
+
+抽屉里的问答会写进后端，不再只存在浏览器内存里；换设备、刷新后仍能取回。
+
+| 方法 | 路径 | 需登录 | 请求 | 成功响应 |
+| --- | --- | --- | --- | --- |
+| GET | /conversations?limit=30 | 是 | — | 200 {"items":[…],"total"}，按最近活跃倒序 |
+| POST | /conversations | 是 | {"title"?} | 201 会话对象；标题留空时取首条提问 |
+| GET | /conversations/{id} | 是 | — | 200 会话 + messages；非本人 → 404 |
+| POST | /conversations/{id}/messages | 是 | {"role":"user"\|"assistant","content"} | 201 单条消息；非本人 → 404 |
+| DELETE | /conversations/{id} | 是 | — | 204；非本人 → 404 |
+
+- 一轮问答存两条（提问一条、回复一条），按 id 升序即真实顺序；回复只留最终文本，不存工具调用过程与事件流。
+- 会话标题取首条提问的前 20 个字，之后不再自动改；单条消息上限 2000 字，空内容返回 422。
+- 「不存在」与「不是你的」统一返回 404，避免用状态码探测别人的会话。
+
 设置字段：work_start、work_end、morning_start、morning_end、afternoon_start、afternoon_end、
 quiet_start、quiet_end（可空，必须同时给或同时空）、daily_target（1–8）、remind_enabled、
 remind_in_work_hours、postpone_default（next_slot|ask），时间统一 `HH:MM`。
@@ -151,9 +167,10 @@ curl -N -X POST http://localhost:8000/agent \
 即「模型 → 工具 → SQLite → 模型」闭环可用，金额来自数据库，不是写死的文案。
 
 ## 数据与持久化
-SQLite 文件 data/app.db，五表：users（bcrypt 密码哈希）、sessions、records（账目）、
-activity_settings（活动设置，user_id 为主键，一个用户一行）、activity_plans（活动安排与状态）。
-Compose 用 volume 挂载持久化：容器重建后用户、账目、活动记录、会话保留；删除 data/app.db
+SQLite 文件 data/app.db，七表：users（bcrypt 密码哈希）、sessions、records（账目）、
+activity_settings（活动设置，user_id 为主键，一个用户一行）、activity_plans（活动安排与状态）、
+agent_conversations（助手会话）、agent_messages（会话里的每条消息，随会话级联删除）。
+Compose 用 volume 挂载持久化：容器重建后用户、账目、活动记录、对话记录都保留；删除 data/app.db
 并重新初始化即清空全部数据。数据库文件不提交到 Git。
 
 ## 练习账号初始化（虚构数据）
@@ -223,6 +240,47 @@ docker exec -e DEMO_PASSWORD=*** ledger-backend-api \
 
 页面截图见前端仓库 `docs/screenshots/day-5/`（共 6 张：今日安排、推迟成功、推迟无空档、
 时段设置、本周统计、原记账页）。
+
+## UI 元素与后端接口对照
+
+前端没有任何写死的数据：下面每个可操作项都走接口、都落库，改完刷新仍然生效。
+
+| 页面 / 元素 | 用户操作 | 调用接口 | 落到哪张表 |
+| --- | --- | --- | --- |
+| 登录页 | 输入账号密码登录 | POST /auth/login | users 校验、sessions 新增一行 |
+| 登录页 | 打开页面时校验已登录 | GET /auth/me | sessions 校验 |
+| 侧栏 | 退出登录 | POST /auth/logout | sessions 删一行 |
+| 今日安排 | 切换日期 | GET /activities?date= | activity_plans 按 user_id + plan_date 过滤 |
+| 今日安排 | 生成安排 | POST /activities/generate | activity_plans 新增，避开免打扰与已有记录 |
+| 今日安排 | 完成 / 推迟 / 今天不方便 | POST /activities/{id}/complete、postpone、skip | activity_plans 改 status 等字段 |
+| 时段设置 | 打开页面 | GET /activities/settings | activity_settings；没保存过则返回默认值 |
+| 时段设置 | 保存 | PUT /activities/settings | activity_settings upsert |
+| 本周统计 | 打开统计 | GET /activities/stats/weekly | activity_plans 聚合，不算新表 |
+| 记账本 | 切换月份、看列表 | GET /records?month= 、GET /records/summary | records |
+| 记账本 | 记一笔 / 删除 | POST /records、DELETE /records/{id} | records 增删 |
+| 助手抽屉 | 提问 | POST /agent（SSE 只读工具取数） | 只读；不改任何业务表 |
+| 助手抽屉 | 每轮问答保存 | POST /conversations、POST /conversations/{id}/messages | agent_conversations、agent_messages |
+
+## 助手对话记录验证记录（2026-11-30 实测）
+
+自动化测试：`tests/conversations/`，只走 HTTP，不 import 项目代码。
+
+```bash
+docker cp tests ledger-backend-api:/app/tests
+docker exec ledger-backend-api sh -c 'cd /app && uv run pytest tests/conversations -q'
+```
+
+结果：11 条全部通过（0.61s）。覆盖建会话、标题取首条提问且不被后续提问覆盖、消息顺序与计数、
+删除后详情 404 且列表不再出现、空内容 / 超长 / 非法角色 422、未知会话 404、未登录 401。
+
+手工端到端（无头浏览器点真实界面）：
+
+| 场景 | 结果 |
+| --- | --- |
+| 抽屉里问「本周完成了几次？」 | `GET /conversations` 出现 1 条会话、2 条消息；标题自动变成这个问题 |
+| 消息内容 | 提问与回复各一条，回复是模型最终文本（期间的工具调用不落库） |
+| 点「新建对话」再问「本周跳过几次？」 | 新增一条独立会话，两轮问答不串 |
+| 换设备/刷新后读取 | `GET /conversations/{id}` 取回完整问答，按时间顺序 |
 
 ## 验证记录（2026-11-15 实测，全部通过）
 环境：前后端分别在自己仓库根目录 `docker compose up --build -d`；

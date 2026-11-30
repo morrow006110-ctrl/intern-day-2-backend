@@ -83,6 +83,31 @@ CREATE TABLE IF NOT EXISTS activity_plans (
 
 CREATE INDEX IF NOT EXISTS idx_activity_plans_user_date
     ON activity_plans(user_id, plan_date, scheduled_at);
+
+-- 助手对话：一次会话一行，标题取首条提问的前若干个字
+CREATE TABLE IF NOT EXISTS agent_conversations (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title      TEXT    NOT NULL,
+    created_at TEXT    NOT NULL,
+    updated_at TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_conversations_user
+    ON agent_conversations(user_id, updated_at DESC);
+
+-- 一轮问答拆成两条：用户提问与助手回复各占一行，按 id 升序即真实顺序
+CREATE TABLE IF NOT EXISTS agent_messages (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL
+                    REFERENCES agent_conversations(id) ON DELETE CASCADE,
+    role            TEXT    NOT NULL CHECK (role IN ('user', 'assistant')),
+    content         TEXT    NOT NULL,
+    created_at      TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_messages_conversation
+    ON agent_messages(conversation_id, id);
 """
 
 

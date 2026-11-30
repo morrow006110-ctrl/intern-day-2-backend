@@ -218,3 +218,43 @@ class SuggestResponse(BaseModel):
 class ConfirmSuggestRequest(BaseModel):
     date: Date
     items: list[SuggestedActivity] = Field(min_length=1, max_length=8)
+
+
+class ConversationCreate(BaseModel):
+    """新建会话。标题留空时由服务端取首条提问自动生成。"""
+
+    title: str | None = Field(default=None, max_length=40, description="会话标题，可留空")
+
+
+class ChatMessageIn(BaseModel):
+    """一轮问答中的一条消息。"""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000, description="消息正文")
+
+
+class ChatMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    role: Literal["user", "assistant"]
+    content: str
+    created_at: str
+
+
+class ConversationOut(BaseModel):
+    id: int
+    title: str
+    message_count: int
+    last_message: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class ConversationListResponse(BaseModel):
+    items: list[ConversationOut]
+    total: int
+
+
+class ConversationDetail(ConversationOut):
+    messages: list[ChatMessageOut]
