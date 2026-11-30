@@ -25,6 +25,42 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=72, description="账号密码")
 
 
+class RegisterRequest(BaseModel):
+    """注册新账号。注册成功后直接返回登录令牌，前端无需再登录一次。"""
+
+    username: str = Field(min_length=3, max_length=32, description="账号，3-32 个字符")
+    password: str = Field(min_length=6, max_length=72, description="密码，至少 6 位")
+    display_name: str | None = Field(
+        default=None, max_length=32, description="显示名称，留空时用账号"
+    )
+
+    @field_validator("username")
+    @classmethod
+    def _check_username(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("账号不能为空")
+        if any(char.isspace() for char in cleaned):
+            raise ValueError("账号不能包含空格")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def _check_password_bytes(cls, value: str) -> str:
+        # bcrypt 只取前 72 字节，超长部分会被静默截断，这里提前拦掉
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("密码过长，请控制在 72 字节以内")
+        return value
+
+    @field_validator("display_name")
+    @classmethod
+    def _normalize_display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
