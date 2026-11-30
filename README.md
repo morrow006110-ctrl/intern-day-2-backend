@@ -79,17 +79,18 @@ Agent 定义在 `src/ledger_backend/agent.py`，接口挂载在 `src/ledger_back
 - **名称**：`sedentary_assistant`（第五天由 `ledger_assistant` 改名，前端与 Runtime 同步修改）
 - **用途**：回答活动安排与设置相关的问题、给出时间建议，同时保留原先的账目查询能力
 - **指令**：先取数再作答、禁止编造、只读不写、不提供医疗建议、不透露内部信息（完整文本见 `AGENT_INSTRUCTIONS`）
-- **能力范围**：六个只读工具
+- **能力范围**：七个只读工具
   | 工具 | 作用 | 数据来源 |
   | --- | --- | --- |
   | `get_current_date()` | 服务器当天日期、当前月份与上个月，用于换算「今天」「这个月」 | 系统时钟（固定东八区） |
   | `get_activity_settings()` | 工作时段、上下下午可活动时段、免打扰、每日次数 | `activity_settings` 表，按 `user_id` 过滤 |
+  | `get_weekly_stats(week_start)` | 某周（周一对齐）的计划/完成/跳过/推迟汇总与逐日明细，口径同页面「本周统计」 | `activity_plans` 表，按 `user_id` 过滤 |
   | `list_day_activities(date)` | 某天各条活动的时间与状态 | `activity_plans` 表，按 `user_id` 过滤 |
   | `suggest_activity_times(count)` | 按设置算出今天建议的时间点，只返回文本不落库 | 同上（只读计算） |
   | `query_month_summary(month)` | 某月收入/支出/结余与笔数 | `records` 表，按 `user_id` 过滤 |
   | `list_month_records(month, limit)` | 某月明细，按日期倒序 | 同上 |
 
-  六个工具都只读，没有写操作、没有命令执行、不接触任何外部系统。
+  七个工具都只读，没有写操作、没有命令执行、不接触任何外部系统。
   `get_current_date` 不涉及用户数据；其余按当前登录用户过滤。
   Agent 给建议后必须由用户在页面上点「确认保存」，走 `POST /activities/confirm` 才会写库。
 
@@ -217,6 +218,7 @@ docker exec -e DEMO_PASSWORD=*** ledger-backend-api \
 | 推迟（当天时段已过） | 409「这个日期没有更晚的空档了（可活动时段已过去或已排满）」 |
 | 建议落在免打扰 | 422「12:30 落在免打扰或不可活动时段」 |
 | Agent 提问「今天还有哪些活动没做」 | 调用 `get_current_date` + `list_day_activities`，回答与实际状态一致，并说明自己不能直接修改 |
+| Agent 提问「本周完成了几次」 | 调用 `get_current_date` + `get_weekly_stats`，一次取齐整周数据，不再逐天翻七次；数字与「周统计」一致 |
 | 周统计 | 计划 4、完成 1、推迟 0、跳过 1，与页面一致 |
 
 页面截图见前端仓库 `docs/screenshots/day-5/`（共 6 张：今日安排、推迟成功、推迟无空档、

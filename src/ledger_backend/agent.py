@@ -40,7 +40,9 @@ AGENT_INSTRUCTIONS = """你是「久坐活动助手」里的助手，同一个�
 5. 不提供任何疾病诊断、治疗、用药或运动处方建议。用户问「这样久坐会不会得病」这类问题时，只说明你无法判断，建议咨询专业人士。
 6. 不透露用户 ID、数据库路径、接口地址、密钥等内部信息。
 7. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），金额保留两位小数，日期写成 YYYY-MM-DD，时间写成 HH:MM。
-8. 用户说「今天」「本周」「这个月」等相对时间时，先调用 get_current_date 换算成具体日期，不要反问今天是几号。"""
+8. 用户说「今天」「本周」「这个月」等相对时间时，先调用 get_current_date 换算成具体日期，不要反问今天是几号。
+9. 问「本周完成了几次」「这周跳过几次」「哪天做得最好」这类整周的问题，直接调用 get_weekly_stats，不要逐天调 list_day_activities 去凑数字。
+10. 调用工具前不要输出任何中间说明（例如「我先查一下」「I'll check…」），直接调工具；拿到结果后一次性用简体中文回答。"""
 
 _MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -215,6 +217,63 @@ def list_day_activities(date: str = "") -> str:
 
 
 @tool
+def get_weekly_stats(week_start: str = "") -> str:
+    """查询当前登录用户某一周的活动完成汇总与逐日明细（只读）。
+
+    统计口径与页面的「本周统计」一致：一条安排无论推迟过几次都只算一次计划，
+    推迟次数按操作累计。
+
+    Args:
+        week_start: 该周内任意一天，格式 YYYY-MM-DD，会按周一对齐；留空表示本周
+    """
+    raw = week_start.strip()
+    if raw:
+        try:
+            anchor = Date.fromisoformat(raw)
+        except ValueError:
+            return f"日期格式不正确：{week_start!r}，应为 YYYY-MM-DD，例如 2026-11-30。"
+    else:
+        anchor = Date.fromisoformat(svc.today_str())
+
+    monday, sunday = svc.week_bounds(anchor)
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        data = svc.weekly_stats(conn, user_id, monday, sunday)
+
+    planned = data["planned"]
+    if planned == 0:
+        return f"{monday} 至 {sunday} 这一周还没有活动安排。"
+
+    completed = data["completed"]
+    rate = round(completed / planned * 100)
+    parts = [f"{monday} 至 {sunday} 共安排 {planned} 次，完成 {completed} 次（{rate}%）"]
+    if data["skipped"]:
+        parts.append(f"跳过 {data['skipped']} 次")
+    if data["postponed"]:
+        parts.append(f"推迟操作 {data['postponed']} 次")
+    pending = planned - completed - data["skipped"]
+    if pending:
+        parts.append(f"还有 {pending} 次未处理")
+
+    lines = ["，".join(parts) + "。", "逐日情况："]
+    weekday_names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+    by_date = {item["date"]: item for item in data["daily"]}
+    day = Date.fromisoformat(monday)
+    for offset, name in enumerate(weekday_names):
+        current = (day + timedelta(days=offset)).isoformat()
+        item = by_date.get(current)
+        if not item:
+            continue
+        detail = f"计划 {item['planned']}、完成 {item['completed']}"
+        if item["skipped"]:
+            detail += f"、跳过 {item['skipped']}"
+        if item["postponed"]:
+            detail += f"、推迟 {item['postponed']} 次"
+        lines.append(f"- {current} {name}：{detail}")
+    return "\n".join(lines)
+
+
+@tool
 def suggest_activity_times(count: int = 0) -> str:
     """按当前用户的设置，算出今天可用的活动时间点建议（只读，不保存）。
 
@@ -260,6 +319,7 @@ def build_agent() -> Agent:
         tools=[
             get_current_date,
             get_activity_settings,
+            get_weekly_stats,
             list_day_activities,
             suggest_activity_times,
             query_month_summary,
