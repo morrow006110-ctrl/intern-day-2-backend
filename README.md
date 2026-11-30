@@ -107,13 +107,21 @@ Agent 定义在 `src/ledger_backend/agent.py`，接口挂载在 `src/ledger_back
   | `get_activity_settings()` | 工作时段、上下下午可活动时段、免打扰、每日次数 | `activity_settings` 表，按 `user_id` 过滤 |
   | `get_weekly_stats(week_start)` | 某周（周一对齐）的计划/完成/跳过/推迟汇总与逐日明细，口径同页面「本周统计」 | `activity_plans` 表，按 `user_id` 过滤 |
   | `list_day_activities(date)` | 某天各条活动的时间与状态 | `activity_plans` 表，按 `user_id` 过滤 |
-  | `suggest_activity_times(count)` | 按设置算出今天建议的时间点，只返回文本不落库 | 同上（只读计算） |
+  | `suggest_activity_times(count)` | 按设置算出今天建议的时间点，返回带 `kind:"activity_suggestion"` 的 JSON（含 `date` 与 `items`），只算不写库 | 同上（只读计算） |
   | `query_month_summary(month)` | 某月收入/支出/结余与笔数 | `records` 表，按 `user_id` 过滤 |
   | `list_month_records(month, limit)` | 某月明细，按日期倒序 | 同上 |
 
   七个工具都只读，没有写操作、没有命令执行、不接触任何外部系统。
   `get_current_date` 不涉及用户数据；其余按当前登录用户过滤。
-  Agent 给建议后必须由用户在页面上点「确认保存」，走 `POST /activities/confirm` 才会写库。
+
+**建议 → 确认 → 保存**：`suggest_activity_times` 只产出草稿，返回的 JSON 由前端渲染成
+可勾选、可改时间的卡片；用户点「保存选中的 N 条」才会调 `POST /activities/confirm`。
+确认接口会逐条重新校验免打扰、可活动时段、与已有安排的间隔，任一不满足即 422 退回，
+前端把后端的原话显示在卡片里——模型绕不过这套校验，也无法直接写库。
+
+Agent 指令第 11 条要求把该工具的 JSON 原样放进一个 ```json 代码块（这是全篇唯一允许的
+Markdown）。前端两条路取这份数据：优先监听 AG-UI 的 `TOOL_CALL_RESULT` 事件（原样、
+不经模型转述），失败才回退解析正文里的代码块，都拿不到就只显示文字。
 
 **时间基准**：容器默认 UTC，直接取 `datetime.now()` 会让「本月」在北京时间 0–8 点
 算成上个月，因此固定使用 `Asia/Shanghai`（tzdata 缺失时退化为 UTC+8 固定偏移）。

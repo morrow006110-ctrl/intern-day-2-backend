@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from contextvars import ContextVar
 from datetime import date as Date
@@ -39,10 +40,11 @@ AGENT_INSTRUCTIONS = """你是「久坐活动助手」里的助手，同一个�
 4. 给出活动时间建议时，说明这只是建议、需要用户确认后才会保存；建议必须落在用户的可活动时段内，并且避开免打扰时段。
 5. 不提供任何疾病诊断、治疗、用药或运动处方建议。用户问「这样久坐会不会得病」这类问题时，只说明你无法判断，建议咨询专业人士。
 6. 不透露用户 ID、数据库路径、接口地址、密钥等内部信息。
-7. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），金额保留两位小数，日期写成 YYYY-MM-DD，时间写成 HH:MM。
+7. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），唯一的例外是第 11 条要求的 JSON 代码块；金额保留两位小数，日期写成 YYYY-MM-DD，时间写成 HH:MM。
 8. 用户说「今天」「本周」「这个月」等相对时间时，先调用 get_current_date 换算成具体日期，不要反问今天是几号。
 9. 问「本周完成了几次」「这周跳过几次」「哪天做得最好」这类整周的问题，直接调用 get_weekly_stats，不要逐天调 list_day_activities 去凑数字。
-10. 调用工具前不要输出任何中间说明（例如「我先查一下」「I'll check…」），直接调工具；拿到结果后一次性用简体中文回答。"""
+10. 调用工具前不要输出任何中间说明（例如「我先查一下」「I'll check…」），直接调工具；拿到结果后一次性用简体中文回答。
+11. 用户问「帮我排一下」「下午比较忙」「今天要不要少安排一次」这类需要给出时间建议的问题时，调用 suggest_activity_times。拿到返回值后：先用一句话说明结论（例如「按你现在的设置，可以这样排」），然后把工具返回的那段 JSON 原样放进一个 ```json 代码块——一个字符都不要改，不要自己重排、补字段或省略字段。页面靠这段 JSON 生成可勾选的草稿，改动结构会导致用户看不到确认按钮。"""
 
 _MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -277,6 +279,9 @@ def get_weekly_stats(week_start: str = "") -> str:
 def suggest_activity_times(count: int = 0) -> str:
     """按当前用户的设置，算出今天可用的活动时间点建议（只读，不保存）。
 
+    返回一段 JSON，页面会把其中的 items 渲染成可勾选的待确认草稿，
+    用户点确认后由 /activities/confirm 再校验一次才写库。
+
     Args:
         count: 想要安排几次，1 到 8；留 0 表示沿用设置里的次数
     """
@@ -284,6 +289,7 @@ def suggest_activity_times(count: int = 0) -> str:
     with get_conn() as conn:
         settings = svc.get_settings(conn, user_id)
         slots = svc.free_slots(settings)
+        existing = svc.list_day(conn, user_id, svc.today_str())
 
     if not slots:
         return "按当前设置没有可用时段：可活动时段可能和免打扰重叠了，请先在页面上调整设置。"
@@ -293,10 +299,38 @@ def suggest_activity_times(count: int = 0) -> str:
     if not points:
         return "可用时段太短，排不出活动，请把可活动时段放宽一些。"
 
-    times = "、".join(svc.to_hhmm(point) for point in points)
-    return (
-        f"建议今天在这几个时间点安排 {len(points)} 次活动：{times}。"
-        "这只是建议，需要你在页面上确认后才会保存，我无法直接修改你的安排。"
+    # 已经排过的活动要避开，否则用户点确认会被「时间太近」挡回来
+    occupied = [
+        svc.to_minutes(row["scheduled_at"])
+        for row in existing
+        if row["status"] in ("planned", "postponed")
+    ]
+    points = svc.avoid_conflicts(points, slots, occupied)
+    if not points:
+        return "今天能排的时间点都被占用了，可以先处理已有的安排，或者放宽可活动时段。"
+
+    offset = len(existing)
+    items = []
+    for index, point in enumerate(points):
+        activity_type = svc.activity_type_at(index + offset)
+        title, description = svc.ACTIVITY_LIBRARY[activity_type]
+        items.append(
+            {
+                "activity_type": activity_type,
+                "title": title,
+                "description": description,
+                "scheduled_at": svc.to_hhmm(point),
+            }
+        )
+
+    return json.dumps(
+        {
+            "kind": "activity_suggestion",
+            "date": svc.today_str(),
+            "items": items,
+            "note": f"按当前设置排了 {len(items)} 条，确认后才会保存。",
+        },
+        ensure_ascii=False,
     )
 
 
