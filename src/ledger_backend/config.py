@@ -38,7 +38,7 @@ CORS_ORIGINS = [
 ]
 
 DEMO_USERNAME = os.getenv("DEMO_USERNAME", "demo")
-DEMO_DISPLAY_NAME = os.getenv("DEMO_DISPLAY_NAME", "练习用户")
+DEMO_DISPLAY_NAME = os.getenv("DEMO_DISPLAY_NAME", "温隅客")
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "")
 
 # ---- Agent 模型配置 ----
