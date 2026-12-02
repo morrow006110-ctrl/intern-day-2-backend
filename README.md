@@ -375,7 +375,7 @@ PY
      api 启动时建表并创建/更新练习账号；worker 启动只建表（不重置密码），然后连 Redis 等任务；
   3. `docker compose ps` 应显示 api healthy、redis healthy、worker Up；
      接口文档 http://localhost:8000/docs 。
-  SQLite 与账号数据存放在命名卷 ledger-backend-data，`docker compose down` 后保留。
+  SQLite 与账号数据存放在命名卷 ledger-data，`docker compose down` 后保留（加 `-v` 才会清空）。
 - 验证 worker 真的连上了 Redis：
   ```bash
   docker compose logs worker | head -3
