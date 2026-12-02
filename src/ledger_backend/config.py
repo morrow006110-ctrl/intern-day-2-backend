@@ -50,3 +50,21 @@ AGENT_MODEL_API_KEY = os.getenv("AGENT_MODEL_API_KEY", "").strip()
 
 # 三项齐全才算配置完成；缺任意一项时接口仍可访问，但会在调用模型时明确报错
 AGENT_MODEL_READY = bool(AGENT_MODEL_NAME and AGENT_MODEL_API_KEY)
+
+# ---- 每日总结（Redis + ARQ）----
+# 容器内用 Compose 服务名 redis；本机直接跑进程时改成 redis://localhost:6379/0
+REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0").strip()
+
+# 调度时区必须显式配置：容器默认 UTC，凌晨 00:05 会算成北京时间 08:05
+REPORT_TIMEZONE = os.getenv("REPORT_TIMEZONE", "Asia/Shanghai").strip() or "Asia/Shanghai"
+
+# 每天生成「前一天」日报的时刻，默认 00:05
+REPORT_CRON_HOUR = int(os.getenv("REPORT_CRON_HOUR", "0"))
+REPORT_CRON_MINUTE = int(os.getenv("REPORT_CRON_MINUTE", "5"))
+
+# 日报任务：模型调用失败时的有限重试次数与等待秒数
+REPORT_JOB_MAX_TRIES = int(os.getenv("REPORT_JOB_MAX_TRIES", "3"))
+REPORT_JOB_RETRY_DELAY = int(os.getenv("REPORT_JOB_RETRY_DELAY", "30"))
+
+# 单个日报任务的执行上限（秒）；模型偶发慢响应不应该把 worker 卡死
+REPORT_JOB_TIMEOUT = int(os.getenv("REPORT_JOB_TIMEOUT", "180"))

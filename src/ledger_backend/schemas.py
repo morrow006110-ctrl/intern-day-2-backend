@@ -294,3 +294,42 @@ class ConversationListResponse(BaseModel):
 
 class ConversationDetail(ConversationOut):
     messages: list[ChatMessageOut]
+
+
+class DailyReportStats(BaseModel):
+    """日报里的数字，全部由后端 SQL 统计，模型只负责写文字。"""
+
+    planned_count: int = Field(ge=0, description="当日计划活动数")
+    completed_count: int = Field(ge=0, description="已完成数")
+    skipped_count: int = Field(ge=0, description="已跳过数")
+    unfinished_count: int = Field(ge=0, description="未完成数（含计划中与已推迟）")
+    postpone_count: int = Field(ge=0, description="推迟操作次数，可能与完成数重叠")
+    sitting_note: str = Field(description="用户自报久坐情况；没有记录时为「未记录」")
+
+
+class DailyReportOut(BaseModel):
+    """某一天的日报。没有生成过时 status 为 not_generated，stats 为 null。"""
+
+    date: str
+    status: Literal["not_generated", "pending", "generating", "completed", "failed"]
+    stats: DailyReportStats | None = None
+    summary: str = ""
+    suggestion: str = ""
+    error_message: str | None = None
+    error_hint: str | None = Field(
+        default=None, description="给页面展示的概括提示；error_message 只供排查"
+    )
+    generated_at: str | None = None
+
+
+class DailyReportGenerateRequest(BaseModel):
+    date: Date | None = Field(default=None, description="日报日期，默认最近一个已结束的自然日")
+
+
+class DailyReportQueued(BaseModel):
+    """手动触发的返回。接口只确认「已排队」，不等模型跑完。"""
+
+    date: str
+    status: Literal["queued", "exists"]
+    deduped: bool = Field(default=False, description="队列里已有同一条任务，本次没有重复入队")
+    report: DailyReportOut | None = None

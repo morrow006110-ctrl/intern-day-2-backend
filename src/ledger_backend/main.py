@@ -13,11 +13,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import activity, auth, conversations, records
+from . import activity, auth, conversations, records, reports
 from .activity_service import RuleError
 from .agent_api import mount_agent
 from .config import AGENT_MODEL_NAME, AGENT_MODEL_READY, CORS_ORIGINS
 from .db import init_schema
+from .queue import close_pool
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +34,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             "请在本机 .env 设置 AGENT_MODEL_NAME 与 AGENT_MODEL_API_KEY"
         )
     yield
+    # 关掉 Redis 连接池；worker 有独立的进程和连接，不受影响
+    await close_pool()
 
 
-app = FastAPI(title="Ledger API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Ledger API", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,6 +52,7 @@ app.include_router(auth.router)
 app.include_router(records.router)
 app.include_router(activity.router)
 app.include_router(conversations.router)
+app.include_router(reports.router)
 
 
 @app.exception_handler(RuleError)
