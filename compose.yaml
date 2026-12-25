@@ -22,7 +22,7 @@ services:
       # 变量优先从本机 .env 读取；缺失时直接报错，避免用默认密码启动
       DEMO_PASSWORD: ${DEMO_PASSWORD:?请先执行 cp .env.example .env 并设置 DEMO_PASSWORD}
       DEMO_USERNAME: ${DEMO_USERNAME:-demo}
-      DEMO_DISPLAY_NAME: ${DEMO_DISPLAY_NAME:-练习用户}
+      DEMO_DISPLAY_NAME: ${DEMO_DISPLAY_NAME:-温隅客}
       SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-120}
       # 允许前端来源跨域；前后端是两个独立 Compose 项目，这里写浏览器可见的地址
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}

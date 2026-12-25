@@ -9,10 +9,12 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from . import auth, records
+from . import activity, auth, conversations, records
+from .activity_service import RuleError
 from .agent_api import mount_agent
 from .config import AGENT_MODEL_NAME, AGENT_MODEL_READY, CORS_ORIGINS
 from .db import init_schema
@@ -45,6 +47,14 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(records.router)
+app.include_router(activity.router)
+app.include_router(conversations.router)
+
+
+@app.exception_handler(RuleError)
+async def rule_error_handler(_: Request, exc: RuleError) -> JSONResponse:
+    """业务规则拒绝统一转成 {detail} 结构，前端与 Agent 都能直接读到原因。"""
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 # Agent 对话接口：POST /agent，AG-UI 事件流；鉴权在 agent_api 内部挂载
 mount_agent(app)

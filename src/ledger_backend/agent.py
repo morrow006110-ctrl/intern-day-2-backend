@@ -11,30 +11,40 @@
 
 from __future__ import annotations
 
+import json
 import re
 from contextvars import ContextVar
+from datetime import date as Date
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from agent_framework import Agent, tool
 from agent_framework.openai import OpenAIChatCompletionClient
 
+from . import activity_service as svc
 from .config import AGENT_MODEL_API_KEY, AGENT_MODEL_BASE_URL, AGENT_MODEL_NAME
 from .db import get_conn
 
-AGENT_NAME = "ledger_assistant"
-AGENT_DESCRIPTION = "记账助手的后端 Agent：查询当前登录用户的月度收支汇总与账目明细，只读。"
+AGENT_NAME = "sedentary_assistant"
+AGENT_DESCRIPTION = (
+    "久坐活动助手的后端 Agent：查询当前登录用户的活动设置、当天安排，"
+    "给出活动时间建议，并可查询记账本账目，全部只读。"
+)
 
-AGENT_INSTRUCTIONS = """你是记账本里的助手，服务对象是当前已登录的用户，只能回答与他本人账目有关的问题。
+AGENT_INSTRUCTIONS = """你是「久坐活动助手」里的助手，同一个页面里还保留着记账本功能。服务对象是当前已登录的用户。
 
 必须遵守：
-1. 凡是涉及金额、笔数、某个月收支的问题，都要先调用工具取数，再依据返回值作答；禁止凭空估算或编造数字。
+1. 凡是涉及活动时间、剩余安排、账目金额与笔数的问题，都要先调用工具取数，再依据返回值作答；禁止凭空估算或编造。
 2. 工具返回什么就依据什么说；工具提示格式错误或没有数据时，如实告知，不要假设数据存在。
-3. 你只有查询能力，不能新增、修改或删除账目；用户提出这类要求时，说明自己只能查询。
-4. 不透露用户 ID、数据库路径、接口地址、密钥等内部信息。
-5. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），金额保留两位小数，日期写成 YYYY-MM-DD。
-6. 用户说「今天」「本月」「这个月」「上个月」「最近」「今年」时，先调用 get_current_date 换算成具体月份（YYYY-MM）再查询，不要反问你指的是哪个月。
-7. 用户完全没提任何时间范围（例如「我花了多少」「帮我看看账」）时，不要自己假设成某个月去查：先说明可以查的具体月份，请他确认后再查询。两种情况区别在于用户说的是相对时间还是完全没给时间。"""
+3. 你只有查询能力：不能新增、修改、删除活动，也不能改账目。用户要求「帮我推迟」「帮我标记完成」「直接改到下午三点」时，明确说明这些必须由用户在页面上点按钮完成，你只能给建议。
+4. 给出活动时间建议时，说明这只是建议、需要用户确认后才会保存；建议必须落在用户的可活动时段内，并且避开免打扰时段。
+5. 不提供任何疾病诊断、治疗、用药或运动处方建议。用户问「这样久坐会不会得病」这类问题时，只说明你无法判断，建议咨询专业人士。
+6. 不透露用户 ID、数据库路径、接口地址、密钥等内部信息。
+7. 用简体中文纯文本回答，不要使用 Markdown 标记（如 ** 加粗、# 标题），唯一的例外是第 11 条要求的 JSON 代码块；金额保留两位小数，日期写成 YYYY-MM-DD，时间写成 HH:MM。
+8. 用户说「今天」「本周」「这个月」等相对时间时，先调用 get_current_date 换算成具体日期，不要反问今天是几号。
+9. 问「本周完成了几次」「这周跳过几次」「哪天做得最好」这类整周的问题，直接调用 get_weekly_stats，不要逐天调 list_day_activities 去凑数字。
+10. 调用工具前不要输出任何中间说明（例如「我先查一下」「I'll check…」），直接调工具；拿到结果后一次性用简体中文回答。
+11. 用户问「帮我排一下」「下午比较忙」「今天要不要少安排一次」这类需要给出时间建议的问题时，调用 suggest_activity_times。拿到返回值后：先用一句话说明结论（例如「按你现在的设置，可以这样排」），然后把工具返回的那段 JSON 原样放进一个 ```json 代码块——一个字符都不要改，不要自己重排、补字段或省略字段。页面靠这段 JSON 生成可勾选的草稿，改动结构会导致用户看不到确认按钮。"""
 
 _MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -152,6 +162,178 @@ def list_month_records(month: str, limit: int = 10) -> str:
     return "\n".join(lines)
 
 
+@tool
+def get_activity_settings() -> str:
+    """查询当前登录用户的工作时段、上下下午可活动时段、免打扰与每日次数设置（只读）。"""
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        settings = svc.get_settings(conn, user_id)
+
+    quiet = (
+        f"{settings['quiet_start']}-{settings['quiet_end']}"
+        if settings.get("quiet_start")
+        else "未设置"
+    )
+    return (
+        f"工作时段 {settings['work_start']}-{settings['work_end']}；"
+        f"上午可活动 {settings['morning_start']}-{settings['morning_end']}；"
+        f"下午可活动 {settings['afternoon_start']}-{settings['afternoon_end']}；"
+        f"免打扰 {quiet}；每天计划 {settings['daily_target']} 次；"
+        f"提醒{'已开启' if settings['remind_enabled'] else '已关闭'}。"
+    )
+
+
+@tool
+def list_day_activities(date: str = "") -> str:
+    """查询当前登录用户某一天的活动安排与状态（只读）。
+
+    Args:
+        date: 日期，格式 YYYY-MM-DD；留空表示今天
+    """
+    target = date.strip() or svc.today_str()
+    try:
+        Date.fromisoformat(target)
+    except ValueError:
+        return f"日期格式不正确：{date!r}，应为 YYYY-MM-DD，例如 2026-11-30。"
+
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        rows = svc.list_day(conn, user_id, target)
+
+    if not rows:
+        return f"{target} 还没有活动安排。"
+
+    labels = {
+        "planned": "待处理",
+        "completed": "已完成",
+        "postponed": "已推迟",
+        "skipped": "已跳过",
+    }
+    lines = [f"{target} 共 {len(rows)} 条安排："]
+    for row in rows:
+        extra = f"，由 {row['postponed_from']} 推迟而来" if row["postponed_from"] else ""
+        lines.append(
+            f"- {row['scheduled_at']} {row['title']}，状态：{labels[row['status']]}{extra}"
+        )
+    return "\n".join(lines)
+
+
+@tool
+def get_weekly_stats(week_start: str = "") -> str:
+    """查询当前登录用户某一周的活动完成汇总与逐日明细（只读）。
+
+    统计口径与页面的「本周统计」一致：一条安排无论推迟过几次都只算一次计划，
+    推迟次数按操作累计。
+
+    Args:
+        week_start: 该周内任意一天，格式 YYYY-MM-DD，会按周一对齐；留空表示本周
+    """
+    raw = week_start.strip()
+    if raw:
+        try:
+            anchor = Date.fromisoformat(raw)
+        except ValueError:
+            return f"日期格式不正确：{week_start!r}，应为 YYYY-MM-DD，例如 2026-11-30。"
+    else:
+        anchor = Date.fromisoformat(svc.today_str())
+
+    monday, sunday = svc.week_bounds(anchor)
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        data = svc.weekly_stats(conn, user_id, monday, sunday)
+
+    planned = data["planned"]
+    if planned == 0:
+        return f"{monday} 至 {sunday} 这一周还没有活动安排。"
+
+    completed = data["completed"]
+    rate = round(completed / planned * 100)
+    parts = [f"{monday} 至 {sunday} 共安排 {planned} 次，完成 {completed} 次（{rate}%）"]
+    if data["skipped"]:
+        parts.append(f"跳过 {data['skipped']} 次")
+    if data["postponed"]:
+        parts.append(f"推迟操作 {data['postponed']} 次")
+    pending = planned - completed - data["skipped"]
+    if pending:
+        parts.append(f"还有 {pending} 次未处理")
+
+    lines = ["，".join(parts) + "。", "逐日情况："]
+    weekday_names = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+    by_date = {item["date"]: item for item in data["daily"]}
+    day = Date.fromisoformat(monday)
+    for offset, name in enumerate(weekday_names):
+        current = (day + timedelta(days=offset)).isoformat()
+        item = by_date.get(current)
+        if not item:
+            continue
+        detail = f"计划 {item['planned']}、完成 {item['completed']}"
+        if item["skipped"]:
+            detail += f"、跳过 {item['skipped']}"
+        if item["postponed"]:
+            detail += f"、推迟 {item['postponed']} 次"
+        lines.append(f"- {current} {name}：{detail}")
+    return "\n".join(lines)
+
+
+@tool
+def suggest_activity_times(count: int = 0) -> str:
+    """按当前用户的设置，算出今天可用的活动时间点建议（只读，不保存）。
+
+    返回一段 JSON，页面会把其中的 items 渲染成可勾选的待确认草稿，
+    用户点确认后由 /activities/confirm 再校验一次才写库。
+
+    Args:
+        count: 想要安排几次，1 到 8；留 0 表示沿用设置里的次数
+    """
+    user_id = _current_user_or_fail()
+    with get_conn() as conn:
+        settings = svc.get_settings(conn, user_id)
+        slots = svc.free_slots(settings)
+        existing = svc.list_day(conn, user_id, svc.today_str())
+
+    if not slots:
+        return "按当前设置没有可用时段：可活动时段可能和免打扰重叠了，请先在页面上调整设置。"
+
+    target = count if 1 <= count <= 8 else int(settings["daily_target"])
+    points = svc.build_schedule(slots, target)
+    if not points:
+        return "可用时段太短，排不出活动，请把可活动时段放宽一些。"
+
+    # 已经排过的活动要避开，否则用户点确认会被「时间太近」挡回来
+    occupied = [
+        svc.to_minutes(row["scheduled_at"])
+        for row in existing
+        if row["status"] in ("planned", "postponed")
+    ]
+    points = svc.avoid_conflicts(points, slots, occupied)
+    if not points:
+        return "今天能排的时间点都被占用了，可以先处理已有的安排，或者放宽可活动时段。"
+
+    offset = len(existing)
+    items = []
+    for index, point in enumerate(points):
+        activity_type = svc.activity_type_at(index + offset)
+        title, description = svc.ACTIVITY_LIBRARY[activity_type]
+        items.append(
+            {
+                "activity_type": activity_type,
+                "title": title,
+                "description": description,
+                "scheduled_at": svc.to_hhmm(point),
+            }
+        )
+
+    return json.dumps(
+        {
+            "kind": "activity_suggestion",
+            "date": svc.today_str(),
+            "items": items,
+            "note": f"按当前设置排了 {len(items)} 条，确认后才会保存。",
+        },
+        ensure_ascii=False,
+    )
+
+
 def build_agent() -> Agent:
     """按运行环境配置构造 Agent。
 
@@ -168,5 +350,13 @@ def build_agent() -> Agent:
         name=AGENT_NAME,
         description=AGENT_DESCRIPTION,
         instructions=AGENT_INSTRUCTIONS,
-        tools=[get_current_date, query_month_summary, list_month_records],
+        tools=[
+            get_current_date,
+            get_activity_settings,
+            get_weekly_stats,
+            list_day_activities,
+            suggest_activity_times,
+            query_month_summary,
+            list_month_records,
+        ],
     )

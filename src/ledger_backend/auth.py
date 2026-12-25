@@ -1,7 +1,8 @@
-"""登录鉴权接口：登录、当前用户、退出。"""
+"""登录鉴权接口：注册、登录、当前用户、退出。"""
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Response, status
@@ -9,9 +10,68 @@ from fastapi import APIRouter, Header, HTTPException, Response, status
 from . import security
 from .db import get_conn
 from .deps import CurrentUser, extract_token, unauthorized
-from .schemas import LoginRequest, LoginResponse, UserOut
+from .schemas import LoginRequest, LoginResponse, RegisterRequest, UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+_DUPLICATE_USERNAME = "该账号已被注册，请换一个"
+
+
+def _issue_session(conn: sqlite3.Connection, user_id: int, now: str) -> str:
+    """清掉过期会话后新建一条，返回明文令牌（库里只存哈希）。"""
+    conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+
+    token = security.new_token()
+    conn.execute(
+        "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+        (security.hash_token(token), user_id, security.session_expires_at(), now),
+    )
+    return token
+
+
+@router.post(
+    "/register",
+    response_model=LoginResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="注册账号（成功后直接登录）",
+)
+def register(payload: RegisterRequest) -> LoginResponse:
+    password_hash = security.hash_password(payload.password)
+    display_name = payload.display_name or payload.username
+    now = security.format_time(security.utc_now())
+
+    with get_conn() as conn:
+        existing = conn.execute(
+            "SELECT id FROM users WHERE username = ?", (payload.username,)
+        ).fetchone()
+        if existing is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=_DUPLICATE_USERNAME
+            )
+
+        try:
+            cursor = conn.execute(
+                """
+                INSERT INTO users (username, display_name, password_hash, created_at)
+                VALUES (?, ?, ?, ?)
+                """,
+                (payload.username, display_name, password_hash, now),
+            )
+        except sqlite3.IntegrityError as exc:
+            # 并发注册撞上 username 唯一约束：先查后插之间的窗口
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=_DUPLICATE_USERNAME
+            ) from exc
+
+        user_id = int(cursor.lastrowid)
+        token = _issue_session(conn, user_id, now)
+
+    return LoginResponse(
+        token=token,
+        user=UserOut(
+            id=user_id, username=payload.username, display_name=display_name
+        ),
+    )
 
 
 @router.post("/login", response_model=LoginResponse, summary="账号密码登录")
@@ -33,13 +93,7 @@ def login(payload: LoginRequest) -> LoginResponse:
             )
 
         now = security.format_time(security.utc_now())
-        conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
-
-        token = security.new_token()
-        conn.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
-            (security.hash_token(token), user["id"], security.session_expires_at(), now),
-        )
+        token = _issue_session(conn, user["id"], now)
 
     return LoginResponse(
         token=token,
