@@ -11,7 +11,34 @@ from contextlib import contextmanager
 
 from .config import DATABASE_PATH
 
-SCHEMA = """
+# 活动安排表单独拿出来：新库建表和旧库迁移（重建表）共用同一份定义，避免两处漂移
+_ACTIVITY_PLANS_TABLE = """
+-- 每条活动安排：计划日期 + 计划时刻（HH:MM），状态只允许四种
+CREATE TABLE IF NOT EXISTS activity_plans (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan_date        TEXT    NOT NULL,
+    activity_type    TEXT    NOT NULL
+                     CHECK (activity_type IN ('walk', 'water', 'stretch', 'stand', 'custom')),
+    title            TEXT    NOT NULL,
+    description      TEXT    NOT NULL,
+    scheduled_at     TEXT    NOT NULL,
+    status           TEXT    NOT NULL
+                     CHECK (status IN ('planned', 'completed', 'postponed', 'skipped')),
+    source           TEXT    NOT NULL CHECK (source IN ('auto', 'agent', 'template')),
+    template_id      INTEGER REFERENCES activity_templates(id) ON DELETE SET NULL,
+    duration_minutes INTEGER
+                     CHECK (duration_minutes IS NULL OR duration_minutes BETWEEN 1 AND 480),
+    postponed_from   TEXT,
+    postpone_count   INTEGER NOT NULL DEFAULT 0,
+    skip_reason      TEXT,
+    created_at       TEXT    NOT NULL,
+    updated_at       TEXT    NOT NULL
+);
+"""
+
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT    NOT NULL UNIQUE,
@@ -61,26 +88,26 @@ CREATE TABLE IF NOT EXISTS activity_settings (
     updated_at           TEXT    NOT NULL
 );
 
--- 每条活动安排：计划日期 + 计划时刻（HH:MM），状态只允许四种
-CREATE TABLE IF NOT EXISTS activity_plans (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    plan_date      TEXT    NOT NULL,
-    activity_type  TEXT    NOT NULL
-                   CHECK (activity_type IN ('walk', 'water', 'stretch', 'stand')),
-    title          TEXT    NOT NULL,
-    description    TEXT    NOT NULL,
-    scheduled_at   TEXT    NOT NULL,
-    status         TEXT    NOT NULL
-                   CHECK (status IN ('planned', 'completed', 'postponed', 'skipped')),
-    source         TEXT    NOT NULL CHECK (source IN ('auto', 'agent')),
-    postponed_from TEXT,
-    postpone_count INTEGER NOT NULL DEFAULT 0,
-    skip_reason    TEXT,
-    created_at     TEXT    NOT NULL,
-    updated_at     TEXT    NOT NULL
+-- 自定义活动模板：用户自己的常用活动快捷方式
+-- 归档只写 archived_at，不删行；已创建的活动复制了标题与说明，不受模板后续改动影响
+CREATE TABLE IF NOT EXISTS activity_templates (
+    id                         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id                    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title                      TEXT    NOT NULL,
+    description                TEXT    NOT NULL,
+    suggested_duration_minutes INTEGER
+                               CHECK (suggested_duration_minutes IS NULL
+                                      OR suggested_duration_minutes BETWEEN 1 AND 480),
+    archived_at                TEXT,
+    created_at                 TEXT    NOT NULL,
+    updated_at                 TEXT    NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_activity_templates_user
+    ON activity_templates(user_id, archived_at);
+"""
+    + _ACTIVITY_PLANS_TABLE
+    + """
 CREATE INDEX IF NOT EXISTS idx_activity_plans_user_date
     ON activity_plans(user_id, plan_date, scheduled_at);
 
@@ -139,6 +166,7 @@ CREATE TABLE IF NOT EXISTS daily_reports (
 CREATE INDEX IF NOT EXISTS idx_daily_reports_user_date
     ON daily_reports(user_id, report_date DESC);
 """
+)
 
 
 def connect() -> sqlite3.Connection:
@@ -163,6 +191,68 @@ def get_conn() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _activity_plans_needs_rebuild(conn: sqlite3.Connection) -> bool:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'activity_plans'"
+    ).fetchone()
+    if row is None:
+        return False
+    sql = row["sql"] or ""
+    columns = {info["name"] for info in conn.execute("PRAGMA table_info(activity_plans)")}
+    return not (
+        "template_id" in columns
+        and "duration_minutes" in columns
+        and "'custom'" in sql
+        and "'template'" in sql
+    )
+
+
+def _migrate_activity_plans() -> None:
+    """旧库升级：activity_plans 的 CHECK 约束不能直接 ALTER，只能重建表。
+
+    SQLite 的 DDL 在事务里执行，BEGIN IMMEDIATE 先拿写锁，
+    这样 api 与 worker 同时启动时只有一个进程会迁移，另一个看到新结构直接跳过。
+    迁移只增列（template_id / duration_minutes 先置空）并放开枚举，不改写任何已有活动。
+    """
+    conn = connect()
+    try:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("BEGIN IMMEDIATE")
+        if not _activity_plans_needs_rebuild(conn):
+            conn.commit()
+            return
+        conn.execute("ALTER TABLE activity_plans RENAME TO activity_plans_legacy")
+        conn.execute(_ACTIVITY_PLANS_TABLE)
+        conn.execute(
+            """
+            INSERT INTO activity_plans (
+                id, user_id, plan_date, activity_type, title, description,
+                scheduled_at, status, source, postponed_from, postpone_count,
+                skip_reason, template_id, duration_minutes, created_at, updated_at
+            )
+            SELECT id, user_id, plan_date, activity_type, title, description,
+                   scheduled_at, status, source, postponed_from, postpone_count,
+                   skip_reason, NULL, NULL, created_at, updated_at
+            FROM activity_plans_legacy
+            """
+        )
+        conn.execute("DROP TABLE activity_plans_legacy")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_activity_plans_user_date "
+            "ON activity_plans(user_id, plan_date, scheduled_at)"
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        try:
+            conn.execute("PRAGMA foreign_keys = ON")
+        finally:
+            conn.close()
+
+
 def init_schema() -> None:
     with get_conn() as conn:
         conn.executescript(SCHEMA)
+    _migrate_activity_plans()

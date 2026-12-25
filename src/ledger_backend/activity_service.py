@@ -287,15 +287,25 @@ def insert_plan(
     scheduled_at: str,
     activity_type: str,
     source: str,
+    title: str | None = None,
+    description: str | None = None,
+    template_id: int | None = None,
+    duration_minutes: int | None = None,
 ) -> int:
-    title, description = ACTIVITY_LIBRARY[activity_type]
+    """写入一条活动。内置类型从活动库取标题/说明；模板活动直接传入复制的文案。"""
+    default_title, default_description = ACTIVITY_LIBRARY.get(activity_type, ("", ""))
+    if title is None:
+        title = default_title
+    if description is None:
+        description = default_description
     stamp = now_local().strftime("%Y-%m-%d %H:%M:%S")
     cursor = conn.execute(
         """
         INSERT INTO activity_plans (
             user_id, plan_date, activity_type, title, description,
-            scheduled_at, status, source, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?)
+            scheduled_at, status, source, template_id, duration_minutes,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)
         """,
         (
             user_id,
@@ -305,6 +315,8 @@ def insert_plan(
             description,
             scheduled_at,
             source,
+            template_id,
+            duration_minutes,
             stamp,
             stamp,
         ),
@@ -397,6 +409,213 @@ def _touch(conn: sqlite3.Connection, user_id: int, plan_id: int, **fields: Any) 
 
 
 # ---------------------------------------------------------------------------
+# 自定义活动模板
+# ---------------------------------------------------------------------------
+
+
+def _template_stamp() -> str:
+    return now_local().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def list_templates(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+    """只返回当前用户未归档的模板，新建的排在前面。"""
+    return conn.execute(
+        """
+        SELECT * FROM activity_templates
+        WHERE user_id = ? AND archived_at IS NULL
+        ORDER BY created_at DESC, id DESC
+        """,
+        (user_id,),
+    ).fetchall()
+
+
+def get_template(
+    conn: sqlite3.Connection, user_id: int, template_id: int
+) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM activity_templates WHERE id = ? AND user_id = ?",
+        (template_id, user_id),
+    ).fetchone()
+
+
+def create_template(
+    conn: sqlite3.Connection, user_id: int, payload: dict[str, Any]
+) -> sqlite3.Row:
+    stamp = _template_stamp()
+    cursor = conn.execute(
+        """
+        INSERT INTO activity_templates (
+            user_id, title, description, suggested_duration_minutes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (
+            user_id,
+            payload["title"],
+            payload["description"],
+            payload.get("suggested_duration_minutes"),
+            stamp,
+            stamp,
+        ),
+    )
+    row = get_template(conn, user_id, int(cursor.lastrowid or 0))
+    assert row is not None
+    return row
+
+
+def _require_template(
+    conn: sqlite3.Connection, user_id: int, template_id: int
+) -> sqlite3.Row:
+    row = get_template(conn, user_id, template_id)
+    if row is None:
+        # 不存在或不属于当前用户统一 404，不泄露他人模板是否存在
+        raise RuleError("模板不存在", status_code=404)
+    return row
+
+
+def update_template(
+    conn: sqlite3.Connection, user_id: int, template_id: int, payload: dict[str, Any]
+) -> sqlite3.Row:
+    row = _require_template(conn, user_id, template_id)
+    if row["archived_at"] is not None:
+        raise RuleError("模板已归档，不能编辑")
+    conn.execute(
+        """
+        UPDATE activity_templates
+        SET title = ?, description = ?, suggested_duration_minutes = ?, updated_at = ?
+        WHERE id = ? AND user_id = ?
+        """,
+        (
+            payload["title"],
+            payload["description"],
+            payload.get("suggested_duration_minutes"),
+            _template_stamp(),
+            template_id,
+            user_id,
+        ),
+    )
+    return _require_template(conn, user_id, template_id)
+
+
+def archive_template(
+    conn: sqlite3.Connection, user_id: int, template_id: int
+) -> sqlite3.Row:
+    """归档只打标记，可重复调用；不删除行，也不影响由它创建过的活动。"""
+    row = _require_template(conn, user_id, template_id)
+    if row["archived_at"] is None:
+        stamp = _template_stamp()
+        conn.execute(
+            """
+            UPDATE activity_templates
+            SET archived_at = ?, updated_at = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (stamp, stamp, template_id, user_id),
+        )
+    return _require_template(conn, user_id, template_id)
+
+
+def validate_slot(
+    conn: sqlite3.Connection, user_id: int, plan_date: str, scheduled_at: str
+) -> None:
+    """从模板创建活动时复用手动选时间的规则：落在可活动时段，且离已有活动够远。"""
+    settings = get_settings(conn, user_id)
+    slots = free_slots(settings)
+    if not slots:
+        raise RuleError("当前设置里没有可用时段，请先调整可活动时段或免打扰时间")
+
+    minute = to_minutes(scheduled_at)
+    if not any(start <= minute < end for start, end in slots):
+        raise RuleError(
+            f"{scheduled_at} 落在免打扰或不可活动时段，请换个时间再保存",
+            status_code=422,
+        )
+
+    others = [
+        to_minutes(row["scheduled_at"])
+        for row in list_day(conn, user_id, plan_date)
+        if row["status"] in ("planned", "postponed")
+    ]
+    if any(abs(minute - other) < MIN_GAP_MINUTES for other in others):
+        raise RuleError(f"{scheduled_at} 和已有活动太近，至少间隔 {MIN_GAP_MINUTES} 分钟")
+
+
+def pick_default_slot(
+    conn: sqlite3.Connection, user_id: int, plan_date: str
+) -> str:
+    """点「使用」但不选时间时，自动找当天最近一个可用的可活动时间点。
+
+    今天从当前时刻向上取整到 5 分钟开始往后找；其他日期从第一个可活动时段开始找。
+    始终遵守可活动时段与最小间隔，排不下时给出明确原因。
+    """
+    settings = get_settings(conn, user_id)
+    slots = free_slots(settings)
+    if not slots:
+        raise RuleError("当前设置里没有可用时段，请先调整可活动时段或免打扰时间")
+
+    occupied = [
+        to_minutes(row["scheduled_at"])
+        for row in list_day(conn, user_id, plan_date)
+        if row["status"] in ("planned", "postponed")
+    ]
+    if plan_date == today_str():
+        start = _ceil_to_step(_now_minutes())
+    else:
+        start = slots[0][0]
+
+    for candidate in range(start, 24 * 60, STEP_MINUTES):
+        if not any(start_at <= candidate < end_at for start_at, end_at in slots):
+            continue
+        if all(abs(candidate - other) >= MIN_GAP_MINUTES for other in occupied):
+            return to_hhmm(candidate)
+
+    if plan_date == today_str():
+        raise RuleError("今天剩下的可活动时段排不下新活动了，可以调整时段设置，或换一天再添加")
+    raise RuleError("这一天剩下的可活动时段排不下新活动了，换一天再添加")
+
+
+def create_activity_from_template(
+    conn: sqlite3.Connection,
+    user_id: int,
+    *,
+    template_id: int,
+    plan_date: str,
+    scheduled_at: str | None,
+    duration_minutes: int | None,
+    duration_provided: bool,
+) -> sqlite3.Row:
+    """把模板的标题与说明复制成一条普通活动。
+
+    复制之后活动与模板脱钩：模板后续编辑、归档都不会改写这条活动及历史记录。
+    不传时间时自动挑选当天最近的可用时间点；所有校验都在写库前完成，失败不会留下半条记录。
+    """
+    template = _require_template(conn, user_id, template_id)
+    if template["archived_at"] is not None:
+        raise RuleError("这个模板已归档，不能用来创建活动")
+
+    resolved_time = scheduled_at or pick_default_slot(conn, user_id, plan_date)
+    validate_slot(conn, user_id, plan_date, resolved_time)
+
+    duration = (
+        duration_minutes
+        if duration_provided
+        else template["suggested_duration_minutes"]
+    )
+    plan_id = insert_plan(
+        conn,
+        user_id=user_id,
+        plan_date=plan_date,
+        scheduled_at=resolved_time,
+        activity_type="custom",
+        source="template",
+        title=template["title"],
+        description=template["description"],
+        template_id=template["id"],
+        duration_minutes=duration,
+    )
+    return get_plan(conn, user_id, plan_id)
+
+
+# ---------------------------------------------------------------------------
 # 生成与统计
 # ---------------------------------------------------------------------------
 
@@ -434,48 +653,20 @@ def generate_day(
     source: str = "auto",
     overwrite: bool = False,
 ) -> list[sqlite3.Row]:
-    """按设置生成当天安排。已有未处理的活动默认不重复生成。"""
-    existing = list_day(conn, user_id, plan_date)
-    pending = [item for item in existing if item["status"] in ("planned", "postponed")]
+    """整理当天安排：不再自动生成默认久坐活动，只保留我自己「使用」的模板活动。
 
-    if pending and not overwrite:
-        return existing
-
+    overwrite=True 时清掉当天未处理的系统自动 / Agent 活动；从「我的活动」
+    使用模板加入的活动（source=template）以及已完成、已跳过的历史记录都保留。
+    只有用户明确「使用」模板才会新增活动。count、source 仅为兼容旧调用保留。
+    """
     if overwrite:
-        # 只清掉还没处理的活动，已完成的记录留着，统计才不会被改写
         conn.execute(
             """
             DELETE FROM activity_plans
             WHERE user_id = ? AND plan_date = ? AND status IN ('planned', 'postponed')
+              AND source != 'template'
             """,
             (user_id, plan_date),
-        )
-
-    settings = get_settings(conn, user_id)
-    target = count if count is not None else int(settings["daily_target"])
-    slots = free_slots(settings)
-    if not slots:
-        raise RuleError("当前设置里没有可用时段，请先调整可活动时段或免打扰时间")
-
-    points = build_schedule(slots, target)
-    occupied = [
-        to_minutes(row["scheduled_at"])
-        for row in list_day(conn, user_id, plan_date)
-        if row["status"] in ("planned", "postponed")
-    ]
-    points = avoid_conflicts(points, slots, occupied)
-    if not points:
-        raise RuleError("可用时段太短，排不出活动，请放宽可活动时段")
-
-    offset = len(existing)
-    for index, point in enumerate(points):
-        insert_plan(
-            conn,
-            user_id=user_id,
-            plan_date=plan_date,
-            scheduled_at=to_hhmm(point),
-            activity_type=activity_type_at(index + offset),
-            source=source,
         )
     return list_day(conn, user_id, plan_date)
 
