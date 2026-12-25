@@ -138,9 +138,9 @@ class MessageResponse(BaseModel):
 # 久坐活动助手
 # ---------------------------------------------------------------------------
 
-ActivityType = Literal["walk", "water", "stretch", "stand"]
+ActivityType = Literal["walk", "water", "stretch", "stand", "custom"]
 ActivityStatus = Literal["planned", "completed", "postponed", "skipped"]
-ActivitySource = Literal["auto", "agent"]
+ActivitySource = Literal["auto", "agent", "template"]
 
 
 class ActivitySettingsIn(BaseModel):
@@ -198,6 +198,8 @@ class ActivityOut(BaseModel):
     scheduled_at: str
     status: ActivityStatus
     source: ActivitySource
+    template_id: int | None = None
+    duration_minutes: int | None = None
     postponed_from: str | None
     skip_reason: str | None
 
@@ -254,6 +256,61 @@ class SuggestResponse(BaseModel):
 class ConfirmSuggestRequest(BaseModel):
     date: Date
     items: list[SuggestedActivity] = Field(min_length=1, max_length=8)
+
+
+class ActivityTemplateIn(BaseModel):
+    """模板新增与编辑共用。名称必填、说明可留空；建议时长可选，不是医学标准。"""
+
+    title: str = Field(min_length=1, max_length=40, description="活动名称")
+    description: str = Field(default="", max_length=120, description="简短说明，可留空")
+    suggested_duration_minutes: int | None = Field(
+        default=None, ge=1, le=480, description="建议时长（分钟），使用时可由用户调整"
+    )
+
+    @field_validator("title")
+    @classmethod
+    def _check_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("活动名称不能为空")
+        return cleaned
+
+    @field_validator("description")
+    @classmethod
+    def _strip_description(cls, value: str) -> str:
+        return value.strip()
+
+
+class ActivityTemplateOut(BaseModel):
+    id: int
+    title: str
+    description: str
+    suggested_duration_minutes: int | None
+    archived_at: str | None
+    created_at: str
+    updated_at: str
+
+
+class ActivityTemplateListResponse(BaseModel):
+    items: list[ActivityTemplateOut]
+    total: int
+
+
+class ActivityFromTemplateIn(BaseModel):
+    """从模板创建一条普通活动。owner 取自登录身份，请求体不接受 user_id。"""
+
+    template_id: int = Field(ge=1)
+    date: Date | None = Field(default=None, description="目标日期，默认今天")
+    scheduled_at: TimeStr | None = Field(
+        default=None,
+        description="计划时间；不传时自动选择当天最近一个可用的可活动时间点",
+    )
+    duration_minutes: int | None = Field(
+        default=None,
+        ge=1,
+        le=480,
+        description="本次活动的预计时长（分钟）；不传沿用模板建议值，传 null 表示不设置",
+    )
 
 
 class ConversationCreate(BaseModel):

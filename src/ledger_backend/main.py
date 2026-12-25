@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import activity, auth, conversations, records, reports
+from . import activity, auth, conversations, records, reports, templates
 from .activity_service import RuleError
 from .agent_api import mount_agent
 from .config import AGENT_MODEL_NAME, AGENT_MODEL_READY, CORS_ORIGINS
@@ -51,6 +51,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(records.router)
 app.include_router(activity.router)
+app.include_router(templates.router)
 app.include_router(conversations.router)
 app.include_router(reports.router)
 
