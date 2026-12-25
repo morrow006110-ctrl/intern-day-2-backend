@@ -16,6 +16,7 @@ from .db import get_conn
 from .deps import CurrentUser
 from .schemas import (
     DATE_PATTERN,
+    ActivityFromTemplateIn,
     ActivityListResponse,
     ActivityOut,
     ActivitySettingsIn,
@@ -43,6 +44,8 @@ def _to_out(row: sqlite3.Row) -> ActivityOut:
         scheduled_at=row["scheduled_at"],
         status=row["status"],
         source=row["source"],
+        template_id=row["template_id"],
+        duration_minutes=row["duration_minutes"],
         postponed_from=row["postponed_from"],
         skip_reason=row["skip_reason"],
     )
@@ -85,13 +88,13 @@ def list_activities(
     "/generate",
     response_model=ActivityListResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="按设置生成当天活动安排（需登录）",
+    summary="整理当天安排：清掉未处理的系统默认活动，保留我的模板活动（需登录）",
 )
 def generate_activities(
     user: CurrentUser,
     date: str | None = Query(default=None, pattern=DATE_PATTERN, description=DATE_DESCRIPTION),
-    count: int | None = Query(default=None, ge=1, le=8, description="覆盖当天次数"),
-    overwrite: bool = Query(default=False, description="是否丢弃未处理的安排重新生成"),
+    count: int | None = Query(default=None, ge=1, le=8, description="兼容保留：不再自动生成默认活动"),
+    overwrite: bool = Query(default=False, description="是否清掉未处理的系统自动 / Agent 活动"),
 ) -> ActivityListResponse:
     plan_date = _resolve_date(date)
     with get_conn() as conn:
@@ -104,6 +107,30 @@ def generate_activities(
         )
     items = [_to_out(row) for row in rows]
     return ActivityListResponse(date=plan_date, items=items, total=len(items))
+
+
+@router.post(
+    "/from-template",
+    response_model=ActivityOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="从自定义模板创建一条活动（需登录）",
+)
+def create_activity_from_template(
+    payload: ActivityFromTemplateIn, user: CurrentUser
+) -> ActivityOut:
+    """复制模板的标题与说明写入普通活动，之后与模板脱钩。"""
+    plan_date = _resolve_date(payload.date.isoformat() if payload.date else None)
+    with get_conn() as conn:
+        row = svc.create_activity_from_template(
+            conn,
+            user["id"],
+            template_id=payload.template_id,
+            plan_date=plan_date,
+            scheduled_at=payload.scheduled_at,
+            duration_minutes=payload.duration_minutes,
+            duration_provided="duration_minutes" in payload.model_fields_set,
+        )
+    return _to_out(row)
 
 
 @router.post("/{plan_id}/complete", response_model=ActivityOut, summary="标记活动完成（需登录）")

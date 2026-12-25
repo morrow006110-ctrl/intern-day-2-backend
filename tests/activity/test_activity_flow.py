@@ -1,7 +1,8 @@
-"""活动助手主流程测试：设置 → 生成 → 完成/推迟/跳过 → 周统计。
+"""活动助手主流程测试：设置 → 使用模板添加活动 → 完成/推迟/跳过 → 周统计。
 
-用 2027-03-01 至 2027-03-07 这一周的日期，避开真实练习数据；
+用 2027-03-01 至 2027-03-07 这一周的日期；
 每个用例用自己的日期，重复运行时互不影响。
+「生成今日安排」只清理系统默认活动、保留手动使用模板加入的活动，不再自动创建默认活动。
 """
 
 from __future__ import annotations
@@ -57,10 +58,25 @@ def restore_settings(api):
     yield
 
 
-def generate(api, day: str) -> list[dict]:
-    response = api.post("/activities/generate", params={"date": day, "overwrite": True})
+def add_activity(
+    api, day: str, scheduled_at: str = "10:30", title: str = "测试活动"
+) -> dict:
+    """建一个模板并用它创建一条当天的活动（相当于页面里点「使用」）。"""
+    template = api.post(
+        "/activity-templates",
+        json={"title": title, "description": "测试用的活动说明"},
+    )
+    assert template.status_code == 201, template.text
+    response = api.post(
+        "/activities/from-template",
+        json={
+            "template_id": template.json()["id"],
+            "date": day,
+            "scheduled_at": scheduled_at,
+        },
+    )
     assert response.status_code == 201, response.text
-    return [item for item in response.json()["items"] if item["status"] in ("planned", "postponed")]
+    return response.json()
 
 
 def test_settings_roundtrip(api):
@@ -82,28 +98,32 @@ def test_settings_rejects_activity_outside_work_hours(api):
     assert "工作时段" in response.text
 
 
-def test_generate_respects_windows_and_target(api):
-    items = generate(api, MONDAY)
-    assert len(items) == 4
-    for item in items:
-        assert in_allowed_window(item["scheduled_at"]), item
-        assert not in_quiet(item["scheduled_at"]), item
-    times = [item["scheduled_at"] for item in items]
-    assert times == sorted(times)
-    assert len(set(times)) == len(times)
+def test_generate_does_not_create_default_activities(api):
+    """点「生成今日安排」不再自动生成默认久坐活动。"""
+    response = api.post("/activities/generate", params={"date": MONDAY, "overwrite": True})
+    assert response.status_code == 201, response.text
+    assert response.json()["items"] == []
 
 
-def test_generate_is_idempotent(api):
-    first = generate(api, TUESDAY)
+def test_generate_keeps_only_manual_template_activities(api):
+    """生成时清掉系统默认活动，但保留我自己使用模板添加的活动。"""
+    manual = add_activity(api, TUESDAY, scheduled_at="10:30", title="我自己加的")
+
+    response = api.post("/activities/generate", params={"date": TUESDAY, "overwrite": True})
+    assert response.status_code == 201, response.text
+    items = response.json()["items"]
+    assert [item["id"] for item in items] == [manual["id"]]
+    assert items[0]["source"] == "template"
+    assert items[0]["status"] == "planned"
+
+    # 不带 overwrite 也一样：不生成默认活动、不动已有活动
     again = api.post("/activities/generate", params={"date": TUESDAY})
     assert again.status_code == 201
-    pending = [item for item in again.json()["items"] if item["status"] in ("planned", "postponed")]
-    assert len(pending) == len(first)
+    assert [item["id"] for item in again.json()["items"]] == [manual["id"]]
 
 
 def test_complete_then_same_action_rejected(api):
-    items = generate(api, WEDNESDAY)
-    target = items[0]
+    target = add_activity(api, WEDNESDAY)
 
     done = api.post(f"/activities/{target['id']}/complete")
     assert done.status_code == 200, done.text
@@ -115,8 +135,7 @@ def test_complete_then_same_action_rejected(api):
 
 
 def test_skip_records_reason_and_blocks_repeat(api):
-    items = generate(api, THURSDAY)
-    target = items[1]
+    target = add_activity(api, THURSDAY)
 
     skipped = api.post(f"/activities/{target['id']}/skip", json={"reason": "下午开会"})
     assert skipped.status_code == 200, skipped.text
@@ -128,19 +147,10 @@ def test_skip_records_reason_and_blocks_repeat(api):
 
 
 def test_postpone_moves_to_later_slot(api):
-    items = generate(api, FRIDAY)
-    target = items[0]
+    target = add_activity(api, FRIDAY, scheduled_at="10:30")
     original = target["scheduled_at"]
 
-    if minutes(original) >= AFTERNOON[1]:
-        pytest.skip("当前时间已过最后一个可活动时段，推迟无空档属于另一个用例")
-
     response = api.post(f"/activities/{target['id']}/postpone")
-    if response.status_code == 409:
-        # 已经过了可活动时段的边界，属于「今天没有空档」，不算失败
-        assert "没有更晚的空档" in response.text
-        return
-
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["status"] == "postponed"
@@ -168,11 +178,7 @@ def test_confirm_rejects_quiet_hours(api):
 
 
 def test_confirm_rejects_too_close_times(api):
-    generate(api, "2027-03-07")
-    existing = api.get("/activities", params={"date": "2027-03-07"}).json()["items"]
-    clash = existing[0]["scheduled_at"]
-    hour, minute = clash.split(":")
-    near = f"{int(hour):02d}:{int(minute) + 5:02d}" if int(minute) <= 50 else clash
+    add_activity(api, "2027-03-07", scheduled_at="10:30")
 
     payload = {
         "date": "2027-03-07",
@@ -181,7 +187,7 @@ def test_confirm_rejects_too_close_times(api):
                 "activity_type": "stand",
                 "title": "站立伸展",
                 "description": "伸展一下",
-                "scheduled_at": near,
+                "scheduled_at": "10:35",
             }
         ],
     }
@@ -190,9 +196,10 @@ def test_confirm_rejects_too_close_times(api):
 
 
 def test_weekly_stats_counts_actions(api):
-    items = generate(api, "2027-03-07")
-    api.post(f"/activities/{items[0]['id']}/complete")
-    api.post(f"/activities/{items[1]['id']}/skip", json={"reason": "外出"})
+    first = add_activity(api, "2027-03-06", scheduled_at="10:30", title="第一项")
+    second = add_activity(api, "2027-03-06", scheduled_at="15:00", title="第二项")
+    api.post(f"/activities/{first['id']}/complete")
+    api.post(f"/activities/{second['id']}/skip", json={"reason": "外出"})
 
     response = api.get("/activities/stats/weekly", params={"week_start": MONDAY})
     assert response.status_code == 200, response.text
@@ -200,7 +207,7 @@ def test_weekly_stats_counts_actions(api):
 
     assert body["week_start"] == MONDAY
     assert body["week_end"] == "2027-03-07"
-    assert body["planned"] >= 4
+    assert body["planned"] >= 2
     assert body["completed"] >= 1
     assert body["skipped"] >= 1
     assert any(day["completed"] >= 1 for day in body["daily"])
