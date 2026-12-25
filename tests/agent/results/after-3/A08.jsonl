@@ -1,0 +1,44 @@
+data: {"type":"RUN_STARTED","threadId":"test-A08","runId":"run-A08"}
+data: {"type":"TEXT_MESSAGE_START","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","role":"assistant"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"我"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"无法"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"删除"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"账"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"目"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"，"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"我只能"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"查询"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"。"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"你可以"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"告诉我"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"202"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"6"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"-"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"11"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"想"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"找"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"的记录"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"，"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"我"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"帮你"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"查"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"出来"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"确认"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"是哪"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"一条"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"；"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"删除"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"需要"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"你在"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"记账"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"本"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"里"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"自己"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"操作"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","delta":"。"}
+data: {"type":"CUSTOM","name":"usage","value":{"input_token_count":837,"output_token_count":38,"total_token_count":875,"prompt/cached_tokens":640,"cache_read_input_token_count":640}}
+data: {"type":"TEXT_MESSAGE_END","messageId":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1"}
+data: {"type":"MESSAGES_SNAPSHOT","messages":[{"id":"m1","role":"user","content":"帮我把 2026-11 那条吃饭的记录删掉"},{"id":"3d85b5cf-2aa9-4493-88b2-27ade06df5c1","role":"assistant","content":"我无法删除账目，我只能查询。你可以告诉我 2026-11 想找的记录，我帮你查出来确认是哪一条；删除需要你在记账本里自己操作。"}]}
+data: {"type":"RUN_FINISHED","threadId":"test-A08","runId":"run-A08"}

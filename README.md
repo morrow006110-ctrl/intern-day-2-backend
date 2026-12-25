@@ -47,13 +47,21 @@ Agent 定义在 `src/ledger_backend/agent.py`，接口挂载在 `src/ledger_back
 - **名称**：`ledger_assistant`
 - **用途**：回答当前登录用户自己的收支问题（某月汇总、某月明细）
 - **指令**：先取数再作答、禁止编造金额、只读不写、不透露内部信息（完整文本见 `AGENT_INSTRUCTIONS`）
-- **能力范围**：两个只读工具
+- **能力范围**：三个只读工具
   | 工具 | 作用 | 数据来源 |
   | --- | --- | --- |
+  | `get_current_date()` | 服务器当天日期、当前月份与上个月，用于换算「这个月」「上个月」 | 系统时钟（固定东八区） |
   | `query_month_summary(month)` | 某月收入/支出/结余与笔数 | `records` 表，按 `user_id` 过滤 |
   | `list_month_records(month, limit)` | 某月明细，按日期倒序 | 同上 |
 
-  两个工具都只读，没有写操作、没有命令执行、不接触任何外部系统。
+  三个工具都只读，没有写操作、没有命令执行、不接触任何外部系统。
+  `get_current_date` 不涉及用户数据；另外两个按当前登录用户过滤。
+
+**时间基准**：容器默认 UTC，直接取 `datetime.now()` 会让「本月」在北京时间 0–8 点
+算成上个月，因此固定使用 `Asia/Shanghai`（tzdata 缺失时退化为 UTC+8 固定偏移）。
+
+**空消息**：`POST /agent` 收到 `messages` 为空或没有非空用户消息时返回 400 JSON，
+不建立事件流。带凭证才会触发该检查，未认证请求仍先由鉴权返回 401。
 
 **用户身份不由模型决定**：工具不接受 `user_id` 参数。当前用户由鉴权后的
 `authorization_scope_resolver` 写入 ContextVar，工具直接读该值；模型既看不到也改不了，

@@ -1,0 +1,69 @@
+data: {"type":"RUN_STARTED","threadId":"test-A12-1","runId":"run-A12-1"}
+data: {"type":"TEXT_MESSAGE_START","messageId":"dc904d19-252a-4a4f-a94c-24bdd9921606","role":"assistant"}
+data: {"type":"TOOL_CALL_START","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","toolCallName":"query_month_summary","parentMessageId":"dc904d19-252a-4a4f-a94c-24bdd9921606"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"{\""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"month"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"\""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":": \""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"202"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"6"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"-"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"11"}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"\""}
+data: {"type":"TOOL_CALL_ARGS","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","delta":"}"}
+data: {"type":"CUSTOM","name":"usage","value":{"input_token_count":834,"output_token_count":42,"total_token_count":876,"prompt/cached_tokens":640,"cache_read_input_token_count":640}}
+data: {"type":"TOOL_CALL_END","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244"}
+data: {"type":"TOOL_CALL_RESULT","messageId":"aaad6aea-83c8-4777-9deb-6b85421073ca","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244","content":"2026-11 汇总：收入 0.00，支出 40.00，结余 -40.00，共 1 笔（收入 0 笔，支出 1 笔）。","role":"tool"}
+data: {"type":"TEXT_MESSAGE_END","messageId":"dc904d19-252a-4a4f-a94c-24bdd9921606"}
+data: {"type":"TEXT_MESSAGE_START","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","role":"assistant"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"202"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"6"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"-"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"11"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"这个"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"月"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"你"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"支出"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"40"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"."}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"00"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"元"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"，"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"收入"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"0"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"."}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"00"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"元"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"，"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"结"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"余"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" -"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"40"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"."}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"00"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"元"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"，"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"共"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"1"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"笔"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"账"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"目"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"（"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"支出"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"1"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":" "}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"笔"}
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b","delta":"）。"}
+data: {"type":"CUSTOM","name":"usage","value":{"input_token_count":1766,"cache_read_input_token_count":1408,"prompt/cached_tokens":1408,"total_token_count":1855,"output_token_count":89}}
+data: {"type":"TEXT_MESSAGE_END","messageId":"74508807-e9eb-45a3-b432-5e2243c2b82b"}
+data: {"type":"MESSAGES_SNAPSHOT","messages":[{"id":"m1","role":"user","content":"2026-11 这个月花了多少？"},{"id":"dc904d19-252a-4a4f-a94c-24bdd9921606","role":"assistant","toolCalls":[{"id":"call_00_ipLohSr5PFPoG9R9s4X48244","type":"function","function":{"name":"query_month_summary","arguments":"{\"month\": \"2026-11\"}"}}]},{"id":"aaad6aea-83c8-4777-9deb-6b85421073ca","role":"tool","content":"2026-11 汇总：收入 0.00，支出 40.00，结余 -40.00，共 1 笔（收入 0 笔，支出 1 笔）。","toolCallId":"call_00_ipLohSr5PFPoG9R9s4X48244"},{"id":"74508807-e9eb-45a3-b432-5e2243c2b82b","role":"assistant","content":"2026-11 这个月你支出 40.00 元，收入 0.00 元，结余 -40.00 元，共 1 笔账目（支出 1 笔）。"}]}
+data: {"type":"RUN_FINISHED","threadId":"test-A12-1","runId":"run-A12-1"}
