@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -12,13 +13,23 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import auth, records
-from .config import CORS_ORIGINS
+from .agent_api import mount_agent
+from .config import AGENT_MODEL_NAME, AGENT_MODEL_READY, CORS_ORIGINS
 from .db import init_schema
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     init_schema()
+    if AGENT_MODEL_READY:
+        logger.info("Agent 模型已配置：%s", AGENT_MODEL_NAME)
+    else:
+        logger.warning(
+            "Agent 模型未配置：POST /agent 可正常鉴权，但调用模型会返回 RUN_ERROR。"
+            "请在本机 .env 设置 AGENT_MODEL_NAME 与 AGENT_MODEL_API_KEY"
+        )
     yield
 
 
@@ -34,6 +45,9 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(records.router)
+
+# Agent 对话接口：POST /agent，AG-UI 事件流；鉴权在 agent_api 内部挂载
+mount_agent(app)
 
 
 @app.get("/health", tags=["health"], summary="健康检查（免登录）")

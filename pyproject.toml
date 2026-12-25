@@ -5,9 +5,14 @@ description = "记账本后端：登录鉴权与个人账目接口"
 readme = "README.md"
 requires-python = ">=3.15"
 dependencies = [
-    "fastapi>=0.115.0",
+    # agent-framework-ag-ui 要求 fastapi<0.163.0；原来装的 0.163.0 超出上界，这里收紧
+    "fastapi>=0.121.0,<0.163.0",
     "uvicorn[standard]>=0.32.0",
     "bcrypt>=4.2.0",
+    # Microsoft Agent Framework：核心（Agent/tool）+ 官方 AG-UI 适配 + OpenAI 兼容模型客户端
+    "agent-framework-core>=1.26.0,<2",
+    "agent-framework-ag-ui>=1.8.1,<2",
+    "agent-framework-openai>=1.18.2,<2",
 ]
 
 [build-system]

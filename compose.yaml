@@ -28,6 +28,11 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       # 用绝对路径，不依赖工作目录
       DATABASE_PATH: /app/data/app.db
+      # Agent 模型配置：只注入容器运行环境，不进入镜像层，也不进前端
+      # 缺省为空时 /agent 仍可访问，调用模型会返回 RUN_ERROR 事件
+      AGENT_MODEL_BASE_URL: ${AGENT_MODEL_BASE_URL:-}
+      AGENT_MODEL_NAME: ${AGENT_MODEL_NAME:-}
+      AGENT_MODEL_API_KEY: ${AGENT_MODEL_API_KEY:-}
     volumes:
       # SQLite 与账号数据放进命名卷，down 之后数据仍在，重启不用重新初始化
       - ledger-data:/app/data
