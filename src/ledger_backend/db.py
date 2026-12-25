@@ -108,6 +108,36 @@ CREATE TABLE IF NOT EXISTS agent_messages (
 
 CREATE INDEX IF NOT EXISTS idx_agent_messages_conversation
     ON agent_messages(conversation_id, id);
+
+-- 每日活动总结：一个用户一天只有一份有效日报
+-- 唯一约束是幂等的最后一道保险：任务重复执行、worker 重启都不会多出一行
+CREATE TABLE IF NOT EXISTS daily_reports (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- 记录所属的自然日（Asia/Shanghai），不是生成时间
+    report_date       TEXT    NOT NULL,
+    planned_count     INTEGER NOT NULL DEFAULT 0,
+    completed_count   INTEGER NOT NULL DEFAULT 0,
+    skipped_count     INTEGER NOT NULL DEFAULT 0,
+    unfinished_count  INTEGER NOT NULL DEFAULT 0,
+    -- 推迟操作次数：同一活动推迟两次记 2，与「完成数」可能重叠
+    postpone_count    INTEGER NOT NULL DEFAULT 0,
+    -- 用户自报的久坐情况；当前没有采集入口，固定为「未记录」
+    sitting_note      TEXT    NOT NULL DEFAULT '未记录',
+    summary_text      TEXT    NOT NULL DEFAULT '',
+    suggestion_text   TEXT    NOT NULL DEFAULT '',
+    status            TEXT    NOT NULL
+                      CHECK (status IN ('pending', 'generating', 'completed', 'failed')),
+    -- 失败原因给开发排查用，页面只展示概括提示
+    error_message     TEXT,
+    generated_at      TEXT,
+    created_at        TEXT    NOT NULL,
+    updated_at        TEXT    NOT NULL,
+    UNIQUE (user_id, report_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_daily_reports_user_date
+    ON daily_reports(user_id, report_date DESC);
 """
 
 
